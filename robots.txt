@@ -1,0 +1,11 @@
+# ConnecTHOR: one page, https://connecthor.org/
+# /api/ is the data proxy (each crawl would be a Cloudflare Function call); the rest are repo files
+# that the deploy uploads but nobody should land on from a search.
+User-agent: *
+Disallow: /api/
+Disallow: /tools/
+Disallow: /workers/
+Disallow: /*.md$
+Disallow: /pizza-venues.json
+
+Sitemap: https://connecthor.org/sitemap.xml
