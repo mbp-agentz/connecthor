@@ -1,0 +1,7 @@
+# Cloudflare Pages headers. The project's *.pages.dev addresses (PR previews, deployment hashes)
+# must not be indexed next to connecthor.org; the bare connecthor.pages.dev already 301s there.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
