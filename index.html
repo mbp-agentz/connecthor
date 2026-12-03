@@ -1752,7 +1752,7 @@ const[pulses,setPulses]=useState([]);
 const[history,setHistory]=useState(null);
 const[venues,setVenues]=useState({});
 const[srcFilter,setSrcFilter]=useState('all');
-const[air,setAir]=useState(null);
+const[air,setAir]=useState(null),[airFail,setAirFail]=useState(false); // airFail: the first load failed (before that, null = still loading)
 const[coverage,setCoverage]=useState(null);
 const[sigFilter,setSigFilter]=useState('ALL');
 const LAYER_DEFAULTS={markets:true,arcs:true,trades:true,pizza:false,air:true,hot:true,when:false};
@@ -1806,7 +1806,7 @@ return()=>clearInterval(i);
 
 // Military aircraft every 60s, GDELT coverage every 30 min
 useEffect(()=>{
-const loadAir=async()=>{if(document.hidden&&air)return;try{setAir(await fetchMilAir())}catch(e){console.log('Aircraft feed unavailable:',e.message)}}; // keep the last fix; never show a fake 0
+const loadAir=async()=>{if(document.hidden&&air)return;try{setAir(await fetchMilAir());setAirFail(false)}catch(e){setAirFail(true);console.log('Aircraft feed unavailable:',e.message)}}; // keep the last fix; never show a fake 0
 // The Loki scan stores GDELT's curve hourly (static file, no rate limit, no Function call); asking
 // GDELT from the browser is only the fallback when that file is missing or older than 24 h (GitHub often runs the hourly Loki scan only every 5–9 h)
 const loadCov=async()=>{try{const d=await fetchLoki(),pts=d.coverage&&d.coverage.pts;if(pts&&pts.length>2&&Date.now()-Date.parse(d.coverage.updated)<864e5){setCoverage(pts);return}}catch(e){console.log('Coverage file unavailable:',e.message)}
@@ -2634,7 +2634,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 {heimList.length?withNote(heimList.map((h,i)=>{const L=HEIM_LVL[h.lvl];return<div key={h.country} className={`heim-card${i?' dim':''}`} style={{borderColor:L.color+'66'}} role="button" tabIndex={0} onClick={()=>heimGo(h)} onKeyDown={e=>{if(e.key==='Enter')heimGo(h)}}>
 <div className="heim-top"><b>{h.country}</b><span className="heim-lvl" style={{color:L.color,borderColor:L.color+'88'}}>{L.name} · {h.n}/{h.k}</span></div>
 <div className="heim-chs">
-{heimCh.air&&<span className={`heim-ch${h.air.lit?' on':''}`}>✈️ {h.air.faaHit?(h.air.faa.national?'FAA: nationwide ground stop':'FAA: ground stops')+` · ${h.air.faa.stops.length} stop${h.air.faa.stops.length===1?'':'s'}, ${h.air.faa.equip.length} equipment outage${h.air.faa.equip.length===1?'':'s'}`:h.air.none?'no aircraft data':h.air.emg?`${h.air.emg} emergency squawk`:h.air.home?`${h.air.near} military · home base`:`${h.air.isr} tanker/spy · ${h.air.near} military`}</span>}
+{heimCh.air&&<span className={`heim-ch${h.air.lit?' on':''}`}>✈️ {h.air.faaHit?(h.air.faa.national?'FAA: nationwide ground stop':'FAA: ground stops')+` · ${h.air.faa.stops.length} stop${h.air.faa.stops.length===1?'':'s'}, ${h.air.faa.equip.length} equipment outage${h.air.faa.equip.length===1?'':'s'}`:h.air.none?(!apiUp?'aircraft need the live site':airFail?'aircraft feed unavailable':'loading aircraft…'):h.air.emg?`${h.air.emg} emergency squawk`:h.air.home?`${h.air.near} military · home base`:`${h.air.isr} tanker/spy · ${h.air.near} military`}</span>}
 {(heimCh.news||heimCh.wiki||heimCh.trends)&&<span className={`heim-ch${h.news.lit?' on':''}`}>{heimCh.news&&<>📰 {h.news.n} headline{h.news.n===1?'':'s'} in 12h</>}{heimCh.news&&heimCh.wiki&&h.news.wiki&&' · '}{heimCh.wiki&&h.news.wiki&&<>💬 Socials {h.news.wiki.lit?'spiking':'normal'}</>}{h.news.trends&&<>{(heimCh.news||(heimCh.wiki&&h.news.wiki))&&' · '}🔎 trending: {h.news.trends.items.map(t=>`"${t.q}" (${fmtK(t.traffic)}+ ${t.geo})`).join(', ')}</>}</span>}
 {heimCh.odds&&<span className={`heim-ch${h.odds.lit?' on':''}`}>📈 {h.odds.m?`${fmtChg(h.odds.move)} pts in 24h`:'no war market'}</span>}
 {heimCh.net&&<span className={`heim-ch${h.net.lit?' on':''}`}>💻 {h.net.none?'net data not loaded':h.net.aws.length?h.net.aws[0]:h.net.bet?`${Math.round((h.net.bet.p||0)*100)}% · ${fmtChg(h.net.bet.move)} pts in 24h`:'no net or cyber bet'}</span>}
