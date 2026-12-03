@@ -43,6 +43,7 @@ export async function onRequest(ctx) {
   const [route, ...rest] = url.pathname.replace(/^\/api\/?/, '').split('/');
   if (route === 'news') return cached(ctx, 300, news);
   if (route === 'faa') return cached(ctx, 180, faa, url.origin + '/api/faa');
+  if (route === 'status') return cached(ctx, 120, netStatus, url.origin + '/api/status');
   // Every uncached call spends one BestTime credit per venue, so the cache key ignores the query
   // string (no ?x=1 cache-busting) and lives an hour: BestTime refreshes live data hourly anyway.
   if (route === 'pizza') return cached(ctx, 3600, () => pizza(ctx.env), url.origin + '/api/pizza');
@@ -107,6 +108,34 @@ async function faa() {
   const stops = items.filter(x => /stop/i.test(x.why) || /ground stop/i.test(x.type)), equip = items.filter(x => /\bEQ\b/i.test(x.why) && !stops.includes(x));
   const nas = stops.filter(x => /\bNAS\b/i.test(x.why)).length;
   return json({ updated: tag(xml, 'Update_Time'), stops: stops.map(x => x.arpt + ' · ' + x.why), equip: equip.map(x => x.arpt), delays: items.length, national: nas >= 2 || stops.length + equip.length >= 6 });
+}
+
+// ---- Internet backbone status for Heimdall's net channel: GitHub, Cloudflare (Statuspage, no key) and AWS ----
+// Only incidents rated major/critical make a service "down"; Cloudflare nearly always has a minor one (a city's
+// network), so minor is shown but stays quiet. AWS's dashboard keeps long outages listed for months (the UAE and
+// Bahrain regions since 2026-03), so only events from the last 24 h count.
+const SP = [['GitHub', 'https://www.githubstatus.com'], ['Cloudflare', 'https://www.cloudflarestatus.com']];
+const RANK = { none: 0, minor: 1, major: 2, critical: 3 };
+async function netStatus() {
+  const sp = SP.map(async ([name, base]) => {
+    const r = await fetch(base + '/api/v2/incidents/unresolved.json', { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(name + ' HTTP ' + r.status);
+    const inc = ((await r.json()).incidents || []).map(i => ({ name: i.name, impact: i.impact || 'none', since: i.started_at || i.created_at }));
+    const top = inc.reduce((a, i) => Math.max(a, RANK[i.impact] || 0), 0);
+    return { name, url: base, ind: Object.keys(RANK)[top], inc: inc.sort((a, b) => (RANK[b.impact] || 0) - (RANK[a.impact] || 0)).slice(0, 3) };
+  });
+  const aws = (async () => {
+    const r = await fetch('https://health.aws.amazon.com/public/currentevents', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('AWS HTTP ' + r.status);
+    const b = new Uint8Array(await r.arrayBuffer()); // UTF-16 with a byte-order mark (big-endian as of 2026-12)
+    const ev = JSON.parse(new TextDecoder(b[0] === 0xFE ? 'utf-16be' : b[0] === 0xFF ? 'utf-16le' : 'utf-8').decode(b).replace(/^﻿/, ''));
+    const now = Date.now(), inc = (Array.isArray(ev) ? ev : []).filter(e => now - e.date * 1000 < 864e5 && +e.status >= 2)
+      .map(e => ({ name: `${e.region_name}: ${e.service_name}`, impact: +e.status >= 3 ? 'major' : 'minor', since: new Date(e.date * 1000).toISOString() }));
+    return { name: 'AWS', url: 'https://health.aws.amazon.com/health/status', ind: inc.some(i => i.impact === 'major') ? 'major' : inc.length ? 'minor' : 'none', inc: inc.slice(0, 3) };
+  })();
+  const all = await Promise.allSettled([...sp, aws]), svc = all.map((x, i) => x.status === 'fulfilled' ? x.value : { name: ['GitHub', 'Cloudflare', 'AWS'][i], ind: null, inc: [] });
+  if (svc.every(s => s.ind == null)) return json({ error: 'no status page answered' }, 502);
+  return json({ updated: new Date().toISOString(), svc });
 }
 
 // ---- news: fetch the RSS feeds and merge them into one list ----

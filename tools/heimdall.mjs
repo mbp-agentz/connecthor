@@ -3,7 +3,9 @@
 // the heimdall-data branch; the page merges it with its own live channels (aircraft, news, odds).
 // Sources (official, free, no key): US State Department advisories (RSS), German Foreign Office
 // (open data JSON), UK FCDO (GOV.UK content API), Wikimedia pageviews (daily, per article), Google Trends'
-// public "trending now" RSS per country (no key; Trends has no free API for keyword history).
+// public "trending now" RSS per country (no key; Trends has no free API for keyword history),
+// Polymarket bets on internet blackouts, cyberattacks and sabotage (Gamma search, no key) and AWS's
+// public health dashboard (regional outages).
 // Usage: node tools/heimdall.mjs [out.json] [previous file or URL]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -25,6 +27,13 @@ const TREND_GEOS = ['US', 'GB', 'DE', 'CA', 'AU', 'IN'];
 const SPORT_RE = /\b(vs\.?|v|fc|cup|league|match|score|odds|prediction)\b/i;
 const TREND_MIN = 1000; // one trend with 1,000+ searches, or two trends, light a country
 const SKIP_KEYS = new Set(['bitcoin', 'fed', 'trump']); // not places in a search sense
+// Net and cyber channel. Bets: searched by topic, kept when the question names a LOCS place, has real money
+// (tiny ones like "another Cloudflare incident", $276, say nothing) and doesn't end within 3 days
+const NET_Q = ['internet blackout', 'internet shutdown', 'cyberattack', 'cyber attack', 'hack', 'ransomware', 'sabotage', 'undersea cable', 'power grid', 'blackout'];
+const NET_RE = /\b(internet (blackout|shutdown|outage)|blackout|cyber ?attacks?|hack(s|ed|ers?)?|ransomware|sabotage|(undersea|submarine) cables?|power grid)\b/i;
+const NET_MIN = 1e4, NET_MOVE = 0.05; // $10K+ volume; lit at a 5-point move in 24h, like the odds channel
+// AWS regions in LOCS countries (AWS lists open events by region name)
+const AWS_C = { 'N. Virginia': 'USA', Ohio: 'USA', Oregon: 'USA', 'N. California': 'USA', 'Tel Aviv': 'Israel', Frankfurt: 'Germany', London: 'UK', Paris: 'France', Tokyo: 'Japan', Osaka: 'Japan', Seoul: 'South Korea', Mumbai: 'India', Hyderabad: 'India', Taipei: 'Taiwan', Mexico: 'Mexico', Canada: 'Canada', Calgary: 'Canada', 'Sao Paulo': 'Brazil', 'São Paulo': 'Brazil', 'Cape Town': 'South Africa', Sydney: 'Australia', Melbourne: 'Australia' };
 
 // Names per source. w = Wikipedia article, f = GOV.UK travel-advice slug (null: none), i = ISO3 (German
 // Foreign Office), us = start of the State Department title. Defaults: the country name itself.
@@ -123,6 +132,34 @@ async function trends() {
   return { by, n, geos: feeds.filter(f => f && f[1]).map(f => f[0]) };
 }
 
+// ---- Net and cyber: Polymarket bets per country ----
+const KEY_RE = Object.entries(LOCS).filter(([k]) => !SKIP_KEYS.has(k)).map(([k, v]) => [new RegExp('\\b' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), v.c]);
+async function netBets(now) {
+  const seen = new Set(), out = [];
+  for (const q of NET_Q) {
+    const d = await get(`https://gamma-api.polymarket.com/public-search?q=${encodeURIComponent(q)}&limit_per_type=20&events_status=active`).catch(e => (console.warn('net bets:', e.message), null));
+    for (const e of (d && d.events) || []) for (const m of e.markets || []) {
+      if (seen.has(m.id) || m.closed || !NET_RE.test(m.question || '')) continue;
+      seen.add(m.id);
+      const vol = +m.volumeNum || +m.volume || 0, end = Date.parse(m.endDate || '');
+      if (vol < NET_MIN || (isFinite(end) && end - now < 3 * DAY)) continue;
+      let p = null; try { p = +JSON.parse(m.outcomePrices)[0] } catch { }
+      const cs = [...new Set(KEY_RE.filter(([re]) => re.test(m.question)).map(([, c]) => c))].filter(c => COUNTRIES.includes(c));
+      out.push({ q: m.question, p, move: +(m.oneDayPriceChange || 0), vol: Math.round(vol), slug: e.slug, cs });
+    }
+    await sleep(300);
+  }
+  return out;
+}
+// ---- AWS public health dashboard: open events (UTF-16 JSON) ----
+async function awsEvents() {
+  const r = await fetch('https://health.aws.amazon.com/public/currentevents', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('AWS HTTP ' + r.status);
+  const b = new Uint8Array(await r.arrayBuffer()); // UTF-16 with a byte-order mark (big-endian FE FF as of 2026-12)
+  const d = JSON.parse(new TextDecoder(b[0] === 0xFE ? 'utf-16be' : b[0] === 0xFF ? 'utf-16le' : 'utf-8').decode(b).replace(/^\uFEFF/, ''));
+  return (Array.isArray(d) ? d : []).map(e => ({ t: +e.date * 1000, region: e.region_name || '', status: +e.status || 0, what: e.service_name || '', summary: e.summary || '' }));
+}
+
 async function loadPrev() {
   try { return /^https?:/.test(PREV) ? await get(PREV) : existsSync(PREV) ? JSON.parse(readFileSync(PREV, 'utf8')) : null } catch { return null }
 }
@@ -139,6 +176,8 @@ async function main() {
   const uk = new Map((await pool(COUNTRIES, 4, async c => { const f = nameOf(c).f; return f ? [c, await fcdo(f)] : null })).filter(Boolean));
   const wk = new Map(await pool(COUNTRIES, 4, async c => [c, await wiki(nameOf(c).w, now)]));
   const tr = await trends().catch(e => (console.warn('Google Trends:', e.message), { by: new Map(), n: 0, geos: [] }));
+  const bets = await netBets(now).catch(e => (console.warn('net bets:', e.message), []));
+  const aws = await awsEvents().catch(e => (console.warn('AWS:', e.message), []));
   const out = [];
   for (const c of COUNTRIES) {
     const n = nameOf(c), p = prevBy.get(c), items = [];
@@ -155,12 +194,19 @@ async function main() {
     // counts: a raised level, a fresh departure call, or a fresh update while at level 3+ (FCDO: a security note)
     const hits = items.filter(it => it.raisedAt || (it.fresh && it.depart) || (it.fresh && it.level >= 3 && (it.src !== 'UK' || /strike|attack|conflict|military|security|tension|leave|evacuat|border|missile/i.test(it.note || ''))));
     const strong = items.some(it => it.raisedAt || (it.fresh && it.depart));
-    out.push({ country: c, official: { lit: hits.length > 0, strong, why: hits.map(it => it.src + (it.raisedAt ? ' raised to level ' + it.level : it.depart ? ' departure call' : ' updated at level ' + it.level)), items: items.map(({ fresh, ...it }) => it) }, wiki: wk.get(c) || null, trends: trendOf(tr.by.get(c)) });
+    // net and cyber: the country's biggest mover among its blackout/cyber bets, or a fresh AWS outage in a region there
+    const nb = bets.filter(b => b.cs.includes(c)).sort((a, b) => Math.abs(b.move) - Math.abs(a.move) || b.vol - a.vol);
+    const aw = aws.filter(e => AWS_C[e.region] === c && e.status >= 2 && now - e.t < FRESH);
+    const net = nb.length || aw.length ? { lit: (nb.length > 0 && Math.abs(nb[0].move) >= NET_MOVE) || aw.length > 0, bet: nb[0] || null, aws: aw.map(e => `AWS ${e.region}: ${e.what} (${e.summary})`) } : null;
+    out.push({ country: c, net, official: { lit: hits.length > 0, strong, why: hits.map(it => it.src + (it.raisedAt ? ' raised to level ' + it.level : it.depart ? ' departure call' : ' updated at level ' + it.level)), items: items.map(({ fresh, ...it }) => it) }, wiki: wk.get(c) || null, trends: trendOf(tr.by.get(c)) });
   }
   mkdirSync(dirname(OUT) || '.', { recursive: true });
-  writeFileSync(OUT, JSON.stringify({ updated: new Date(now).toISOString(), trends: { geos: tr.geos, n: tr.n }, countries: out }));
-  const lit = out.filter(x => x.official.lit || (x.wiki && x.wiki.lit) || x.trends);
+  // bets that name no country (CISA directives, "EU blames Russia"…): global context, biggest first
+  const netGlobal = bets.filter(b => !b.cs.length).sort((a, b) => b.vol - a.vol).slice(0, 3);
+  writeFileSync(OUT, JSON.stringify({ updated: new Date(now).toISOString(), trends: { geos: tr.geos, n: tr.n }, net: { bets: bets.length, global: netGlobal }, countries: out }));
+  const lit = out.filter(x => x.official.lit || (x.wiki && x.wiki.lit) || x.trends || x.net);
+  console.log(`net bets ${bets.length} (${bets.filter(b => b.cs.length).length} with a country) · AWS events ${aws.length}`);
   console.log(`wrote ${OUT}: ${out.length} countries · US ${us.size} · DE ${aa.size} · UK ${uk.size} · wiki ${[...wk.values()].filter(Boolean).length} · trends ${tr.n} from ${tr.geos.join('/')}`);
-  for (const x of lit) console.log(' ', x.country.padEnd(13), x.official.lit ? '🏛️ ' + x.official.why.join(', ') : '', x.wiki && x.wiki.lit ? `📖 ${x.wiki.v} views (${x.wiki.ratio}× median)` : '', x.trends ? `🔎 ${x.trends.lit ? 'LIT ' : ''}${x.trends.items.map(t => `"${t.q}" ${t.traffic}+ ${t.geo}`).join(', ')}` : '');
+  for (const x of lit) console.log(' ', x.country.padEnd(13), x.official.lit ? '🏛️ ' + x.official.why.join(', ') : '', x.wiki && x.wiki.lit ? `📖 ${x.wiki.v} views (${x.wiki.ratio}× median)` : '', x.trends ? `🔎 ${x.trends.lit ? 'LIT ' : ''}${x.trends.items.map(t => `"${t.q}" ${t.traffic}+ ${t.geo}`).join(', ')}` : '', x.net ? `💻 ${x.net.lit ? 'LIT ' : ''}${x.net.bet ? `"${x.net.bet.q}" ${Math.round(x.net.bet.move * 100)} pts, $${x.net.bet.vol}` : ''} ${x.net.aws.join(', ')}` : '');
 }
 main().catch(e => { console.error(e); process.exit(1) });
