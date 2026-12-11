@@ -97,7 +97,7 @@
       .mrow-dots{height:38px;display:flex;align-items:center;font-size:14px;letter-spacing:.1em;color:var(--muted)}
       .mrow-menu{position:absolute;right:0;top:100%;z-index:300;min-width:200px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px}
       .mrow-mi{display:flex;align-items:center;gap:10px;width:100%;padding:8px;background:none;border:0;color:var(--muted);font:inherit;text-align:left;cursor:pointer;border-radius:4px}
-      .mrow-mi:hover{background:rgba(148,163,184,.08)}
+      .mrow-mi:hover:not(:disabled){background:rgba(148,163,184,.08)}.mrow-mi:disabled{cursor:default;opacity:.7}
       .mrow-mi b{display:block;font-family:Rajdhani,sans-serif;font-size:16px;text-transform:uppercase;line-height:1}.mrow-mi em{font-style:normal;font-family:"Chakra Petch",sans-serif;font-size:8px;color:#c084fc;vertical-align:2px}
       .mrow-mi small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
       .mrow-b.on{color:var(--text)}.mrow-b i{width:14px;height:3px;border-radius:2px;background:transparent}.mrow-b.on i{background:var(--c)}
@@ -124,7 +124,7 @@
     .rail-sw::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
     .rail-sw.on{background:var(--c)}.rail-sw.on::after{left:16px}
     .rail-chev{font-size:20px;color:var(--muted);padding-right:4px}
-    .rail-b.soon{opacity:.6}.rail-b.soon .rail-n{color:var(--muted)!important}
+    .rail-b.soon{opacity:.6;cursor:default}.rail-b.soon:hover{background:none;color:var(--muted)}.rail-b.soon:hover .tbadge.off{opacity:.5}.rail-b.soon .rail-n{color:var(--muted)!important}
     .rail-soon{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--border);border-radius:2px;padding:2px 5px}
     .soon-tag{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--border);border-radius:2px;padding:2px 5px}
     .soon-box{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:28px 12px}
@@ -2235,7 +2235,7 @@ return(
 </div>
 {mobile&&<div className="mrow" role="group" aria-label="Tools">{TOOLS.filter(x=>!x.soon).map(x=><button key={x.k} className={`mrow-b${x.on?' on':''}`} style={{'--c':TOOL_C[x.k]}} role="switch" aria-checked={x.on} onClick={x.sw} aria-label={`${x.n} ${x.on?'on':'off'}`}><ToolBadge k={x.k} size={38} on={x.on}/><span>{x.n}</span><i></i></button>)}
 <div className="mrow-more"><button className={`mrow-b${mMore?' on':''}`} style={{'--c':'#94a3b8'}} aria-expanded={mMore} aria-haspopup="menu" onClick={()=>setMMore(v=>!v)}><span className="mrow-dots" aria-hidden="true">•••</span><span>More</span><i></i></button>
-{mMore&&<div className="mrow-menu" role="menu">{TOOLS.filter(x=>x.soon).map(x=><button key={x.k} role="menuitem" className="mrow-mi" onClick={()=>{setMMore(false);x.op()}}><ToolBadge k={x.k} size={26} on={false}/><span><b>{x.n}{x.pro&&<em> PRO</em>}</b><small>Coming soon</small></span></button>)}</div>}</div>
+{mMore&&<div className="mrow-menu" role="menu">{TOOLS.filter(x=>x.soon).map(x=><button key={x.k} role="menuitem" className="mrow-mi" disabled aria-disabled="true"><ToolBadge k={x.k} size={26} on={false}/><span><b>{x.n}{x.pro&&<em> PRO</em>}</b><small>Coming soon</small></span></button>)}</div>}</div>
 </div>}
 <div className="mods">
 <HoverInfo tone="tyr" label="What is Tyr?" card={<TyrCard on={tyr}/>}>
@@ -2274,7 +2274,7 @@ return(
 </header></Boundary>
 {!mobile&&<nav className="rail" aria-label="Tools">
 <div className="rail-h">Tools</div>
-{TOOLS.map(x=><div key={x.k} className={`rail-b${x.on?' on':''}${x.open?' open':''}${x.soon?' soon':''}`} style={{'--c':TOOL_C[x.k]}} role="button" tabIndex={0} aria-expanded={x.open} onClick={x.op} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.op()}}}>
+{TOOLS.map(x=><div key={x.k} className={`rail-b${x.on?' on':''}${x.open?' open':''}${x.soon?' soon':''}`} style={{'--c':TOOL_C[x.k]}} {...(x.soon?{'aria-disabled':true}:{role:'button',tabIndex:0,'aria-expanded':x.open,onClick:x.op,onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.op()}}})}>
 <ToolBadge k={x.k} size={34} on={x.on}/>
 <span className="rail-t"><span className="rail-n">{x.n}{x.pro&&<span className="rail-pro">PRO</span>}</span><span className="rail-s">{x.st}</span></span>
 {x.soon?<span className="rail-soon">Soon</span>:<button className={`rail-sw${x.on?' on':''}`} role="switch" aria-checked={x.on} aria-label={`${x.n} ${x.on?'on':'off'}`} onClick={e=>{e.stopPropagation();x.sw()}}></button>}
