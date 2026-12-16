@@ -97,7 +97,7 @@
       .mrow-dots{height:38px;display:flex;align-items:center;font-size:14px;letter-spacing:.1em;color:var(--muted)}
       .mrow-menu{position:absolute;right:0;top:100%;z-index:300;min-width:200px;background:var(--card);border:1px solid var(--border);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px}
       .mrow-mi{display:flex;align-items:center;gap:10px;width:100%;padding:8px;background:none;border:0;color:var(--muted);font:inherit;text-align:left;cursor:pointer;border-radius:4px}
-      .mrow-mi:hover{background:rgba(148,163,184,.08)}
+      .mrow-mi:hover:not(:disabled){background:rgba(148,163,184,.08)}.mrow-mi:disabled{cursor:default;opacity:.7}
       .mrow-mi b{display:block;font-family:Rajdhani,sans-serif;font-size:16px;text-transform:uppercase;line-height:1}.mrow-mi em{font-style:normal;font-family:"Chakra Petch",sans-serif;font-size:8px;color:#c084fc;vertical-align:2px}
       .mrow-mi small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
       .mrow-b.on{color:var(--text)}.mrow-b i{width:14px;height:3px;border-radius:2px;background:transparent}.mrow-b.on i{background:var(--c)}
@@ -124,7 +124,7 @@
     .rail-sw::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
     .rail-sw.on{background:var(--c)}.rail-sw.on::after{left:16px}
     .rail-chev{font-size:20px;color:var(--muted);padding-right:4px}
-    .rail-b.soon{opacity:.6}.rail-b.soon .rail-n{color:var(--muted)!important}
+    .rail-b.soon{opacity:.6;cursor:default}.rail-b.soon:hover{background:none;color:var(--muted)}.rail-b.soon:hover .tbadge.off{opacity:.5}.rail-b.soon .rail-n{color:var(--muted)!important}
     .rail-soon{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--border);border-radius:2px;padding:2px 5px}
     .soon-tag{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--border);border-radius:2px;padding:2px 5px}
     .soon-box{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:28px 12px}
@@ -252,7 +252,7 @@
     .heim-card{border:1px solid;border-radius:10px;padding:10px;background:var(--card2);cursor:pointer}
     /* one result per tool in colour; the rest greyed out but still clickable */
     .dim-note{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center;padding:6px 0;border-top:1px dashed var(--border);margin-top:2px}
-    .heim-card.dim{opacity:.5;filter:grayscale(1) blur(2.5px);border-color:var(--line)!important}
+    .heim-card.dim{pointer-events:none;opacity:.5;filter:grayscale(1) blur(2.5px);border-color:var(--line)!important}
     .heim-card:hover{background:rgba(96,165,250,0.08)}
     .heim-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
     .heim-lvl{font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 6px;border:1px solid;border-radius:4px;white-space:nowrap}
@@ -1291,8 +1291,8 @@ const aggAgo=t=>{const h=(Date.now()-Date.parse(t))/36e5;return h>=48?Math.round
 // aggregaTHOR's favicon (globe emblem, copied from https://aggregathor.com/favicon.svg on 2026-11-24), inline so the tab
 // needs no request; that small version is drawn for 16–32 px, the detailed /brand/emblem.svg only suits 64 px and up
 const AggIcon=()=><svg className="agg-ico" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0b0e14"/><g fill="none" stroke="#7AA2FF" strokeLinecap="round"><path d="M9.5 24.5 A24 24 0 0 1 54.5 24.5 M9.5 39.5 A24 24 0 0 0 54.5 39.5" strokeWidth="3.2"/><circle cx="32" cy="32" r="15.5" strokeWidth="3.4"/><circle cx="32" cy="32" r="10.5" strokeWidth="1.8"/><ellipse cx="32" cy="32" rx="4.6" ry="10.5" strokeWidth="1.6"/><path d="M22.6 27.5 H41.4 M22.6 36.5 H41.4" strokeWidth="1.5"/></g><g fill="#7AA2FF"><rect x="4" y="27.6" width="14" height="3.2" rx="1"/><rect x="4" y="33.2" width="14" height="3.2" rx="1"/><rect x="46" y="27.6" width="14" height="3.2" rx="1"/><rect x="46" y="33.2" width="14" height="3.2" rx="1"/></g></svg>;
-// one "hidden" note above a tool's greyed-out results (not one per card)
-const withNote=(els,at)=>at>=0&&at<els.length?[...els.slice(0,at),<div key="dim-note" className="dim-note">🔒 Hidden – coming soon</div>,...els.slice(at)]:els;
+// one "hidden" note above a tool's greyed-out results (not one per card); the greyed cards are inert: no click, no focus
+const withNote=(els,at)=>at>=0&&at<els.length?[...els.slice(0,at),<div key="dim-note" className="dim-note">🔒 Hidden – coming soon</div>,...els.slice(at).map(e=>React.cloneElement(e,{inert:''}))]:els;
 const AGG_KINDS=[['top','Top stories','Researched stories on the biggest bets'],['trending','Trending','Where the most money moved today'],['signal','Signals','Found by Mjölnir, Heimdall, Loki and Valkyries']];
 const HEIM_URL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'/heimdall.json':'https://raw.githubusercontent.com/mbp-agentz/connecthor/heimdall-data/heimdall.json';
 async function fetchHeim(){const r=await fetch(HEIM_URL,{cache:'no-cache'});if(!r.ok)throw new Error('Heimdall HTTP '+r.status);const d=await r.json();if(!d||!Array.isArray(d.countries))throw new Error('bad Heimdall data');return d}
@@ -2235,7 +2235,7 @@ return(
 </div>
 {mobile&&<div className="mrow" role="group" aria-label="Tools">{TOOLS.filter(x=>!x.soon).map(x=><button key={x.k} className={`mrow-b${x.on?' on':''}`} style={{'--c':TOOL_C[x.k]}} role="switch" aria-checked={x.on} onClick={x.sw} aria-label={`${x.n} ${x.on?'on':'off'}`}><ToolBadge k={x.k} size={38} on={x.on}/><span>{x.n}</span><i></i></button>)}
 <div className="mrow-more"><button className={`mrow-b${mMore?' on':''}`} style={{'--c':'#94a3b8'}} aria-expanded={mMore} aria-haspopup="menu" onClick={()=>setMMore(v=>!v)}><span className="mrow-dots" aria-hidden="true">•••</span><span>More</span><i></i></button>
-{mMore&&<div className="mrow-menu" role="menu">{TOOLS.filter(x=>x.soon).map(x=><button key={x.k} role="menuitem" className="mrow-mi" onClick={()=>{setMMore(false);x.op()}}><ToolBadge k={x.k} size={26} on={false}/><span><b>{x.n}{x.pro&&<em> PRO</em>}</b><small>Coming soon</small></span></button>)}</div>}</div>
+{mMore&&<div className="mrow-menu" role="menu">{TOOLS.filter(x=>x.soon).map(x=><button key={x.k} role="menuitem" className="mrow-mi" disabled aria-disabled="true"><ToolBadge k={x.k} size={26} on={false}/><span><b>{x.n}{x.pro&&<em> PRO</em>}</b><small>Coming soon</small></span></button>)}</div>}</div>
 </div>}
 <div className="mods">
 <HoverInfo tone="tyr" label="What is Tyr?" card={<TyrCard on={tyr}/>}>
@@ -2274,7 +2274,7 @@ return(
 </header></Boundary>
 {!mobile&&<nav className="rail" aria-label="Tools">
 <div className="rail-h">Tools</div>
-{TOOLS.map(x=><div key={x.k} className={`rail-b${x.on?' on':''}${x.open?' open':''}${x.soon?' soon':''}`} style={{'--c':TOOL_C[x.k]}} role="button" tabIndex={0} aria-expanded={x.open} onClick={x.op} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.op()}}}>
+{TOOLS.map(x=><div key={x.k} className={`rail-b${x.on?' on':''}${x.open?' open':''}${x.soon?' soon':''}`} style={{'--c':TOOL_C[x.k]}} {...(x.soon?{'aria-disabled':true}:{role:'button',tabIndex:0,'aria-expanded':x.open,onClick:x.op,onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();x.op()}}})}>
 <ToolBadge k={x.k} size={34} on={x.on}/>
 <span className="rail-t"><span className="rail-n">{x.n}{x.pro&&<span className="rail-pro">PRO</span>}</span><span className="rail-s">{x.st}</span></span>
 {x.soon?<span className="rail-soon">Soon</span>:<button className={`rail-sw${x.on?' on':''}`} role="switch" aria-checked={x.on} aria-label={`${x.n} ${x.on?'on':'off'}`} onClick={e=>{e.stopPropagation();x.sw()}}></button>}
