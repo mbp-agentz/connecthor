@@ -252,7 +252,7 @@
     .heim-card{border:1px solid;border-radius:10px;padding:10px;background:var(--card2);cursor:pointer}
     /* one result per tool in colour; the rest greyed out but still clickable */
     .dim-note{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center;padding:6px 0;border-top:1px dashed var(--border);margin-top:2px}
-    .heim-card.dim{opacity:.5;filter:grayscale(1) blur(2.5px);border-color:var(--line)!important}
+    .heim-card.dim{pointer-events:none;opacity:.5;filter:grayscale(1) blur(2.5px);border-color:var(--line)!important}
     .heim-card:hover{background:rgba(96,165,250,0.08)}
     .heim-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
     .heim-lvl{font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 6px;border:1px solid;border-radius:4px;white-space:nowrap}
@@ -1291,8 +1291,8 @@ const aggAgo=t=>{const h=(Date.now()-Date.parse(t))/36e5;return h>=48?Math.round
 // aggregaTHOR's favicon (globe emblem, copied from https://aggregathor.com/favicon.svg on 2026-11-24), inline so the tab
 // needs no request; that small version is drawn for 16–32 px, the detailed /brand/emblem.svg only suits 64 px and up
 const AggIcon=()=><svg className="agg-ico" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0b0e14"/><g fill="none" stroke="#7AA2FF" strokeLinecap="round"><path d="M9.5 24.5 A24 24 0 0 1 54.5 24.5 M9.5 39.5 A24 24 0 0 0 54.5 39.5" strokeWidth="3.2"/><circle cx="32" cy="32" r="15.5" strokeWidth="3.4"/><circle cx="32" cy="32" r="10.5" strokeWidth="1.8"/><ellipse cx="32" cy="32" rx="4.6" ry="10.5" strokeWidth="1.6"/><path d="M22.6 27.5 H41.4 M22.6 36.5 H41.4" strokeWidth="1.5"/></g><g fill="#7AA2FF"><rect x="4" y="27.6" width="14" height="3.2" rx="1"/><rect x="4" y="33.2" width="14" height="3.2" rx="1"/><rect x="46" y="27.6" width="14" height="3.2" rx="1"/><rect x="46" y="33.2" width="14" height="3.2" rx="1"/></g></svg>;
-// one "hidden" note above a tool's greyed-out results (not one per card)
-const withNote=(els,at)=>at>=0&&at<els.length?[...els.slice(0,at),<div key="dim-note" className="dim-note">🔒 Hidden – coming soon</div>,...els.slice(at)]:els;
+// one "hidden" note above a tool's greyed-out results (not one per card); the greyed cards are inert: no click, no focus
+const withNote=(els,at)=>at>=0&&at<els.length?[...els.slice(0,at),<div key="dim-note" className="dim-note">🔒 Hidden – coming soon</div>,...els.slice(at).map(e=>React.cloneElement(e,{inert:''}))]:els;
 const AGG_KINDS=[['top','Top stories','Researched stories on the biggest bets'],['trending','Trending','Where the most money moved today'],['signal','Signals','Found by Mjölnir, Heimdall, Loki and Valkyries']];
 const HEIM_URL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'/heimdall.json':'https://raw.githubusercontent.com/mbp-agentz/connecthor/heimdall-data/heimdall.json';
 async function fetchHeim(){const r=await fetch(HEIM_URL,{cache:'no-cache'});if(!r.ok)throw new Error('Heimdall HTTP '+r.status);const d=await r.json();if(!d||!Array.isArray(d.countries))throw new Error('bad Heimdall data');return d}
