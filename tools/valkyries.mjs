@@ -169,11 +169,15 @@ function summary(recs) {
   return out;
 }
 
+// The archive lives only in the published file, so a run that can't read it must stop: starting from nothing would
+// overwrite it. To start a new archive on purpose, run without a URL.
 async function loadPrev() {
-  try {
-    if (/^https?:/.test(PREV)) { const r = await fetch(PREV, { headers: { 'user-agent': UA } }); return r.ok ? await r.json() : null }
-    return existsSync(PREV) ? JSON.parse(readFileSync(PREV, 'utf8')) : null;
-  } catch (e) { console.warn('no previous archive:', e.message); return null }
+  if (/^https?:/.test(PREV)) {
+    const d = await getJSON(PREV, 4);
+    if (!Array.isArray(d?.records) || !d.records.length) throw new Error('previous archive has no records: ' + PREV);
+    return d;
+  }
+  return existsSync(PREV) ? JSON.parse(readFileSync(PREV, 'utf8')) : null;
 }
 
 async function main() {
