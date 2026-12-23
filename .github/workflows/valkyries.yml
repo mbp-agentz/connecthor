@@ -43,3 +43,7 @@ jobs:
           git add valkyries.json
           git commit -q -m "Valkyries data $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" valkyries-data
+
+      # After publishing, so what still works stays fresh: fails (and mails) once a source has been silent for a day
+      - name: Check that every source still delivers
+        run: node tools/valkyries.mjs --check "$RUNNER_TEMP/valk/valkyries.json"

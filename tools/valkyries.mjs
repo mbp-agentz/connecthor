@@ -6,6 +6,7 @@
 // Runs every 6 h in GitHub Actions (.github/workflows/valkyries.yml), force-pushes valkyries.json
 // to the valkyries-data branch; the page reads it from raw.githubusercontent.com (no Pages Function).
 // Usage: node tools/valkyries.mjs [out.json] [previous.json or URL, to grow the archive]
+//        node tools/valkyries.mjs --check out.json   exits 1 when a source has been silent for over STALE
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -16,6 +17,7 @@ const KALSHI = 'https://api.elections.kalshi.com/trade-api/v2', KALSHI_TAGS = ['
 const DAY = 864e5, NOW = Date.now();
 const LOOKBACK = 120 * DAY;  // resolved markets for the wallet record
 const KEEP = 365 * DAY;      // archive horizon
+const STALE = DAY;           // a source without a usable answer for this long fails the run (and mails)
 const NEW_PER_RUN = 150;     // price lookups per venue per run (the archive grows run by run)
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -123,11 +125,16 @@ async function picksOf(wallets, open) {
 }
 
 // ---- 2. track record ----
+const answered = { pm: 0, ks: 0 }; // price lookups that brought prices, whether or not one fits the reference time
 async function pmRef(m) {
   const ref = refTime(isFinite(m.open) ? m.open : m.close - 14 * DAY, m.close);
   // hourly points only go back about a month, older markets have daily ones
-  const near = async bucket => ((await getJSON(`${DATA}/v2/prices-history?token_id=${m.token}&interval=max&bucket_seconds=${bucket}`)).data || [])
-    .map(x => ({ t: num(x.timestamp), p: +x.price })).filter(x => isFinite(x.p) && x.t * 1000 >= ref - DAY && x.t * 1000 <= ref + DAY / 2);
+  let got = false;
+  const near = async bucket => {
+    const all = ((await getJSON(`${DATA}/v2/prices-history?token_id=${m.token}&interval=max&bucket_seconds=${bucket}`)).data || []).map(x => ({ t: num(x.timestamp), p: +x.price })).filter(x => isFinite(x.p) && x.t > 0);
+    if (all.length && !got) { got = true; answered.pm++ }
+    return all.filter(x => x.t * 1000 >= ref - DAY && x.t * 1000 <= ref + DAY / 2);
+  };
   let h = await near(3600); if (!h.length) h = await near(86400); if (!h.length) return null;
   const at = h.reduce((b, x) => Math.abs(x.t * 1000 - ref) < Math.abs(b.t * 1000 - ref) ? x : b);
   return { id: 'pm:' + m.id, v: 'pm', q: m.question.slice(0, 120), k: topic(m.question), c: m.country, p: +num(at.p).toFixed(3), y: m.win === 0 ? 1 : 0, t: m.close };
@@ -148,6 +155,7 @@ async function ksRef(m) {
   const cs = (d.candlesticks || []).filter(c => c.end_period_ts * 1000 <= ref + DAY);
   const c = cs[cs.length - 1]; if (!c) return null;
   const traded = num(c.price?.close_dollars), bid = num(c.yes_bid?.close_dollars), ask = num(c.yes_ask?.close_dollars);
+  if (traded > 0 || bid > 0 || ask > 0) answered.ks++;
   const p = traded > 0 ? traded : bid > 0 && ask > 0 && ask - bid <= 0.2 ? (bid + ask) / 2 : null; // a 3¢/99¢ book says nothing
   if (p == null) return null;
   const q = m.title + (m.yes_sub_title && !m.title.includes(m.yes_sub_title) ? ` (${m.yes_sub_title})` : '');
@@ -190,9 +198,21 @@ async function main() {
   const records = [...arch.values()].sort((a, b) => b.t - a.t);
   console.log(`archive ${records.length} (+${pmR.filter(Boolean).length} Polymarket, +${ksR.filter(Boolean).length} Kalshi)`);
 
-  const out = { updated: new Date().toISOString(), resolvedChecked: recent.length, wallets, picks, calibration: summary(records), records };
+  // When each source last worked. A source that breaks quietly leaves the page looking fine (Dec 2026: no new market for
+  // two weeks), so --check fails the run after STALE. Fewer than 10 lookups say nothing: those may be markets without prices.
+  const fine = { wallets: wallets.length > 0, polymarket: resolved.length > 0 && (pmNew.length < 10 || answered.pm > 0), kalshi: ksAll.length > 0 && (ksNew.length < 10 || answered.ks > 0) };
+  const ok = Object.fromEntries(Object.entries(fine).map(([k, v]) => [k, v ? new Date().toISOString() : prev?.ok?.[k] || new Date().toISOString()]));
+  for (const [k, v] of Object.entries(fine)) if (!v) console.log(`::warning::${k}: nothing usable in this run, last fine ${ok[k]}`);
+
+  const out = { updated: new Date().toISOString(), ok, resolvedChecked: recent.length, wallets, picks, calibration: summary(records), records };
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(out));
   console.log('→', OUT);
 }
-main().catch(e => { console.error(e); process.exit(1) });
+function check(file) {
+  const { ok = {} } = JSON.parse(readFileSync(file, 'utf8')), bad = Object.entries(ok).filter(([, t]) => Date.now() - Date.parse(t) > STALE);
+  for (const [k, t] of bad) console.log(`::error::${k} has brought nothing usable since ${t}`);
+  process.exit(bad.length ? 1 : 0);
+}
+if (process.argv[2] === '--check') check(process.argv[3]);
+else main().catch(e => { console.error(e); process.exit(1) });
