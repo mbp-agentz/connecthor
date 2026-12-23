@@ -37,6 +37,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # no file = the scan failed but the published data is still fresh (see STALE in tools/mjolnir.mjs)
+          [ -f "$RUNNER_TEMP/mjolnir/mjolnir.json" ] || { echo "Nothing new to publish"; exit 0; }
           cd "$RUNNER_TEMP/mjolnir"
           git init -q -b mjolnir-data
           git config user.name "github-actions[bot]"
