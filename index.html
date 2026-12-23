@@ -779,7 +779,7 @@ const MARKETS=[
 ];
 
 // ============ POLYMARKET ============
-// Public, keyless endpoints: Gamma (events/markets), Data API (trades), CLOB (price history)
+// Public, keyless endpoints: Gamma (events/markets), Data API (trades, price history)
 // and the CLOB market WebSocket (live prices).
 const GAMMA='https://gamma-api.polymarket.com',DATA_API='https://data-api.polymarket.com',CLOB='https://clob.polymarket.com';
 const CLOB_WS='wss://ws-subscriptions-clob.polymarket.com/ws/market';
@@ -927,8 +927,8 @@ async function fetchTrades(cids){
 }
 
 async function fetchHistory(token){
-  const d=await getJSON(`${CLOB}/prices-history?market=${token}&interval=1w&fidelity=60`);
-  return(d.history||[]).map(x=>({t:num(x.t)*1000,p:num(x.p)})).filter(x=>x.t>0);
+  const d=await getJSON(`${DATA_API}/v2/prices-history?token_id=${token}&interval=1w&bucket_seconds=3600`);
+  return(d.data||[]).map(x=>({t:num(x.timestamp)*1000,p:num(x.price)})).filter(x=>x.t>0);
 }
 
 // Live prices over the CLOB market WebSocket. Calls onPrices({tokenId:{bid,ask,last}}) about once a second.

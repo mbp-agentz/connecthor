@@ -68,7 +68,7 @@ All public and keyless. On Cloudflare Pages every REST call goes through `/api` 
 | Gamma API | `gamma-api.polymarket.com/events` (geopolitics, world, politics, middle-east, economy tags + top 24h volume) | Markets on the globe, odds, 24h change, 24h volume, liquidity, bid/ask |
 | CLOB WebSocket | `wss://ws-subscriptions-clob.polymarket.com/ws/market` | Live price updates for the 100 busiest markets (header shows **Price stream LIVE**) |
 | Data API | `data-api.polymarket.com/trades` (polled every 15s) | Real trade flow, whale filter (≥ $5K), globe pulses and whale arcs, ticker |
-| CLOB REST | `clob.polymarket.com/prices-history` | 7-day price chart in the market detail panel |
+| Data API | `data-api.polymarket.com/v2/prices-history` | 7-day price chart in the market detail panel |
 
 ### Other prediction markets
 

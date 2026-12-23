@@ -1,7 +1,7 @@
 // Mjölnir: betting odds set against the stocks, commodities and currencies that should price the
 // same risk. Runs hourly in GitHub Actions (.github/workflows/mjolnir.yml) and writes mjolnir.json
 // to the mjolnir-data branch; the page reads it from raw.githubusercontent.com (no Pages Function).
-// Odds: Polymarket (Gamma + CLOB price history). Stocks, commodities, FX: Yahoo Finance's chart API
+// Odds: Polymarket (Gamma + Data API price history; the CLOB one was retired in 2026-12, HTTP 410). Stocks, commodities, FX: Yahoo Finance's chart API
 // (free, no key, unofficial), else Twelve Data (official, free key in TWELVEDATA_API_KEY: 800 calls a
 // day, 8 a minute, US listings + FX only, so foreign names fall back to a US-listed proxy or drop
 // out). Stooq sits behind a bot check now. Crypto: Coinbase Exchange, else Kraken (both public, no key).
@@ -11,8 +11,9 @@ import { dirname } from 'node:path';
 
 const OUT = process.argv[2] || 'mjolnir.json', PREV = process.argv[3] || OUT; // previous file carries the list of past lightning
 const UA = 'Mozilla/5.0 (compatible; ConnecTHOR-Mjolnir/1.0; +https://github.com/mbp-agentz/connecthor)';
-const GAMMA = 'https://gamma-api.polymarket.com', CLOB = 'https://clob.polymarket.com';
+const GAMMA = 'https://gamma-api.polymarket.com', DATA = 'https://data-api.polymarket.com';
 const H = 3600e3, DAY = 24 * H;
+const STALE = 6 * H; // a failed scan keeps the published file and only fails the run (and mails) once that file is this old
 
 // Each hotspot and the prices most exposed to it. s = which way the price goes when the risk rises
 // (TSMC falls on Taiwan risk, so s = -1). x = exchange key in the page's EXCH table (bolt target).
@@ -105,9 +106,8 @@ async function pickMarkets() {
   return out;
 }
 async function oddsSeries(tok) {
-  const now = Math.floor(Date.now() / 1000);
-  const d = await getJSON(`${CLOB}/prices-history?market=${tok}&startTs=${now - 27 * 3600}&endTs=${now}&fidelity=60`);
-  return (d.history || []).map(x => ({ t: x.t * 1000, v: num(x.p) })).filter(x => x.v > 0);
+  const d = await getJSON(`${DATA}/v2/prices-history?token_id=${tok}&interval=1w&bucket_seconds=3600`), from = Date.now() - 27 * H;
+  return (d.data || []).map(x => ({ t: num(x.timestamp) * 1000, v: num(x.price) })).filter(x => x.v > 0 && x.t >= from).sort((a, b) => a.t - b.t);
 }
 
 // ---- prices ----
@@ -250,6 +250,8 @@ async function main() {
     const r = judge(th, m, os, assets, now); out.push(r);
     console.log(`${th.id.padEnd(9)} ${r.kind.padEnd(7)} ${String(r.score).padStart(2)}  odds ${fmtPts(r.d)} z${r.oz}  prices z${r.az} (fx ${r.fz})  amp z${r.mz} ${r.boost ? (r.boost > 0 ? '+' : '') + r.boost : ''}  | ${r.q}`);
   }
+  // Without a single hotspot the page would say "Calm" although nothing was compared (2026-12-10 to 23: two weeks unnoticed)
+  if (!out.length) throw new Error('no hotspot could be compared');
   out.sort((a, b) => b.score - a.score);
   // Past lightning (base filter: regional prices only, what every visitor sees first), newest first. A hotspot
   // that keeps flashing updates its entry for 6 h instead of adding one per run. Shown as "last real lightning".
@@ -265,4 +267,13 @@ async function main() {
   writeFileSync(OUT, JSON.stringify({ updated: new Date(now).toISOString(), signals: out, recent: recent.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 10) }));
   console.log(`wrote ${OUT}: ${out.filter(x => x.score >= MJ_FLASH).length} signals, ${out.length} themes`);
 }
-main().catch(e => { console.error(e); process.exit(1) });
+// A source that is down for an hour is no reason to fail: nothing is written, so the workflow keeps the published file.
+// An empty file (or none) counts as stale.
+main().catch(async e => {
+  console.error(e);
+  let prev = null;
+  try { prev = /^https?:/.test(PREV) ? await getJSON(PREV) : JSON.parse(readFileSync(PREV, 'utf8')) } catch { }
+  const age = prev && prev.signals && prev.signals.length ? Date.now() - Date.parse(prev.updated) : Infinity;
+  if (age < STALE) { console.log(`::warning::Scan failed (${e.message}); keeping the data from ${prev.updated}`); return }
+  process.exit(1);
+});

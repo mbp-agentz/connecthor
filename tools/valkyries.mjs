@@ -11,7 +11,7 @@ import { dirname } from 'node:path';
 
 const OUT = process.argv[2] || 'valkyries.json', PREV = process.argv[3] || OUT;
 const UA = 'ConnecTHOR-Valkyries/1.0 (+https://github.com/mbp-agentz/connecthor)';
-const GAMMA = 'https://gamma-api.polymarket.com', DATA = 'https://data-api.polymarket.com', CLOB = 'https://clob.polymarket.com';
+const GAMMA = 'https://gamma-api.polymarket.com', DATA = 'https://data-api.polymarket.com';
 const KALSHI = 'https://api.elections.kalshi.com/trade-api/v2', KALSHI_TAGS = ['Iran', 'International', 'International elections'];
 const DAY = 864e5, NOW = Date.now();
 const LOOKBACK = 120 * DAY;  // resolved markets for the wallet record
@@ -125,8 +125,10 @@ async function picksOf(wallets, open) {
 // ---- 2. track record ----
 async function pmRef(m) {
   const ref = refTime(isFinite(m.open) ? m.open : m.close - 14 * DAY, m.close);
-  const d = await getJSON(`${CLOB}/prices-history?market=${m.token}&startTs=${Math.floor((ref - DAY) / 1000)}&endTs=${Math.floor((ref + DAY / 2) / 1000)}&fidelity=60`);
-  const h = (d.history || []).filter(x => isFinite(+x.p)); if (!h.length) return null;
+  // hourly points only go back about a month, older markets have daily ones
+  const near = async bucket => ((await getJSON(`${DATA}/v2/prices-history?token_id=${m.token}&interval=max&bucket_seconds=${bucket}`)).data || [])
+    .map(x => ({ t: num(x.timestamp), p: +x.price })).filter(x => isFinite(x.p) && x.t * 1000 >= ref - DAY && x.t * 1000 <= ref + DAY / 2);
+  let h = await near(3600); if (!h.length) h = await near(86400); if (!h.length) return null;
   const at = h.reduce((b, x) => Math.abs(x.t * 1000 - ref) < Math.abs(b.t * 1000 - ref) ? x : b);
   return { id: 'pm:' + m.id, v: 'pm', q: m.question.slice(0, 120), k: topic(m.question), c: m.country, p: +num(at.p).toFixed(3), y: m.win === 0 ? 1 : 0, t: m.close };
 }
