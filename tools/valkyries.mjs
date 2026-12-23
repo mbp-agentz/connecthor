@@ -139,7 +139,8 @@ async function kalshiSettled() {
     for (const s of d.series || []) if (!series.has(s.ticker) && (place(s.title || '') || (s.tags || []).includes('Iran'))) series.set(s.ticker, s);
   }
   const lists = await pool([...series.keys()], 3, t => getJSON(`${KALSHI}/markets?status=settled&series_ticker=${t}&limit=200`).then(d => (d.markets || []).map(m => ({ ...m, series: t }))), 350);
-  return lists.flat().filter(m => (m.result === 'yes' || m.result === 'no') && num(m.volume_fp) >= 1000 && Date.parse(m.close_time) > NOW - KEEP);
+  // a series that stayed rate-limited (429) is null here: skip it, the next run picks it up
+  return lists.flat().filter(m => m && (m.result === 'yes' || m.result === 'no') && num(m.volume_fp) >= 1000 && Date.parse(m.close_time) > NOW - KEEP);
 }
 async function ksRef(m) {
   const close = Date.parse(m.close_time), ref = refTime(Date.parse(m.open_time) || close - 14 * DAY, close);
