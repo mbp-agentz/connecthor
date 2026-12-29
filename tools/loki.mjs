@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { freshBets, FRESH_TEST } from './fresh.mjs';
+import { newGroups, GROUP_TEST } from './groups.mjs';
 
 const OUT = process.argv[2] || 'loki.json', PREV = process.argv[3] || OUT; // previous file keeps the GDELT curve when GDELT refuses
 const UA = 'ConnecTHOR-Loki/1.0 (+https://github.com/mbp-agentz/connecthor)';
@@ -261,6 +262,13 @@ async function main() {
   const seenF = new Set(), kF = f => f.wallet + f.id + f.outcome;
   out.freshLog = [...out.fresh, ...(prev?.freshLog || [])].filter(f => Date.now() - Date.parse(f.time) < 60 * 864e5 && !seenF.has(kF(f)) && seenF.add(kF(f)))
     .sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).slice(0, 30);
+  // Many new accounts on the same unlikely outcome (tools/groups.mjs): an observation with its own 60-day log
+  out.groups = await newGroups(ms, { getJSON, pool, data: DATA }).catch(e => (console.warn('new account groups', e.message), []));
+  out.groupTest = GROUP_TEST;
+  // one entry per bet side, the first sighting
+  const seenG = new Set(), kG = g => g.id + g.outcome;
+  out.groupLog = [...(prev?.groupLog || []), ...out.groups].filter(g => Date.now() - Date.parse(g.time) < 60 * 864e5 && !seenG.has(kG(g)) && seenG.add(kG(g)))
+    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).slice(0, 30);
   // Log of past findings (early bets, volume 25+), newest first, kept 60 days: "last real flag" on quiet days
   const log = (prev?.recent || []).filter(r => Date.now() - Date.parse(r.at) < 60 * 864e5);
   const add = r => { const k = r.kind + r.id + (r.wallet || ''); const i = log.findIndex(x => x.kind + x.id + (x.wallet || '') === k); if (i >= 0) log[i] = { ...log[i], ...r, at: log[i].at }; else log.push(r) };
@@ -269,6 +277,6 @@ async function main() {
   out.recent = log.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 10);
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(out));
-  console.log(`${out.flags.length} early bets, ${out.fresh.length} new wallets, top volume score ${out.volume[0]?.score ?? '-'} → ${OUT}`);
+  console.log(`${out.flags.length} early bets, ${out.fresh.length} new wallets, ${out.groups.length} new account groups, top volume score ${out.volume[0]?.score ?? '-'} → ${OUT}`);
 }
 main().catch(e => { console.error(e); process.exit(1) });

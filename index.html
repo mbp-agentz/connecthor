@@ -2506,6 +2506,15 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="heim-chs"><span className="heim-ch">{f.firstEver?'first trade ever':'first trades that day'}</span><a className="heim-ch" href={`https://polymarket.com/profile/${f.wallet}`} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>{f.who} ↗</a><span className="heim-ch">{new Date(f.time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
 </div>),1)}
 {T&&<div className="loki-lead">Worth a look, not a better forecast: in {T.n} past cases such bets came true {pct(T.won)} of the time. All bets of that size and price: {pct(T.allWon)}.</div>}</>})()}</>}
+{lokiData.groupLog&&<><div className="loki-h">👥 MANY NEW ACCOUNTS, SAME LONG SHOT</div>
+{(()=>{const today=lokiData.groups||[],l=today.length?today:lokiData.groupLog.slice(0,3),T=lokiData.groupTest;return<>
+{!today.length&&<div className="heim-empty">None in the last 24 hours.{l.length?' The latest before that:':''}</div>}
+{l.length>0&&withNote(l.map((g,i)=><div key={g.id+g.outcome} className={`heim-card loki-card${i?' dim':''}`} role="button" tabIndex={0} onClick={()=>lokiGo(g)} onKeyDown={e=>{if(e.key==='Enter')lokiGo(g)}}>
+<div className="loki-q">{g.question}</div>
+<div className="loki-bet">About <b>{pct(g.share)}</b> of {g.buyers} buyers of {g.outcome} {today.length?'are':'were'} new accounts{T?`, usual is ${pct(T.usual)}`:''}</div>
+<div className="heim-chs"><span className="heim-ch">paid {fmtCents(g.price)} on average</span>{!today.length&&<span className="heim-ch">{new Date(g.time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>}</div>
+</div>),1)}
+{T&&<div className="loki-lead">An observation, not a warning: in {T.n} past cases such bets came true {pct(T.won)} of the time, at an average price of {fmtCents(T.paid)}. The price already said as much.</div>}</>})()}</>}
 <div className="loki-h">🧪 SUSPICIOUS VOLUME</div>
 {(()=>{const v=lokiData.volume.filter(x=>x.score>=25);return v.length?withNote(v.map((x,i)=><a key={x.id} className={`heim-card loki-vol${i?' dim':''}`} href={x.url} target="_blank" rel="noopener noreferrer">
 <div className="heim-top"><span className="loki-q">{x.question}</span><span className="heim-lvl" style={{color:volColor(x.score),borderColor:volColor(x.score)+'88'}}>{x.score}/100</span></div>
@@ -2513,7 +2522,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="heim-chs"><span className="heim-ch">🔁 round trips {pct(x.roundTrip)}</span><span className="heim-ch">🐋 top 3 wallets {pct(x.top3)}</span><span className="heim-ch">{x.trades} trades · {fmtVol(x.usd)}</span></div>
 </a>),1):<div className="heim-empty">No market's volume looks staged right now.</div>})()}
 </>}
-<div className="heim-foot">How it's measured, every hour: the 40 busiest geopolitical Polymarket markets, their trades of the last 24 hours, and the headlines of our five news feeds plus GDELT. 🕵️ An early bet is a trade of $5K or more, at 90¢ or less, placed 5 min to 12 h before the first headline naming the market's country and topic (with no such headline in the 6 h before), and the price has since moved 3 points or more its way. 🆕 New wallet: under 7 days old or 5 trades or fewer. 🆕 New wallets, long shots: $2.5K or more on an outcome priced 35¢ or less in a war market, by a wallet whose first trade was at most a day before. 🔁 Round trips: volume from wallets that bought and sold the same side. Kalshi trades are anonymous, so Loki covers Polymarket only.</div>
+<div className="heim-foot">How it's measured, every hour: the 40 busiest geopolitical Polymarket markets, their trades of the last 24 hours, and the headlines of our five news feeds plus GDELT. 🕵️ An early bet is a trade of $5K or more, at 90¢ or less, placed 5 min to 12 h before the first headline naming the market's country and topic (with no such headline in the 6 h before), and the price has since moved 3 points or more its way. 🆕 New wallet: under 7 days old or 5 trades or fewer. 🆕 New wallets, long shots: $2.5K or more on an outcome priced 35¢ or less in a war market, by a wallet whose first trade was at most a day before. 👥 Many new accounts: at least 10 accounts no more than 7 days old, making up 40% or more of the day's buyers of an outcome at 35¢ or less in a war market (buys of $10 or more; the share is estimated from up to 40 buyers). 🔁 Round trips: volume from wallets that bought and sold the same side. Kalshi trades are anonymous, so Loki covers Polymarket only.</div>
 </div></div></Boundary>}
 {valkOpen&&valk&&<Boundary name="Valkyries panel" className="pizza-drawer"><div className="pizza-drawer heim-drawer" role="dialog" aria-label="Valkyries: smart money and track record">
 <DrawerHead c="#fbbf24" k="valk" name="Valkyries" sub="Smart money and track record" onOff={toggleValk} onClose={()=>setValkOpen(false)}/>
