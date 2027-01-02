@@ -50,3 +50,21 @@ jobs:
           git add loki.json
           git commit -q -m "Loki data $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" loki-data
+
+      # Trial: new findings by email, only to the address in ALERT_TO (tools/alerts.mjs). Never fails the scan.
+      - name: Email new findings
+        continue-on-error: true
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node tools/alerts.mjs "$RUNNER_TEMP/loki/loki.json" "$RUNNER_TEMP/alerts/alerts.json"
+          [ -f "$RUNNER_TEMP/alerts/alerts.json" ] || exit 0
+          cd "$RUNNER_TEMP/alerts"
+          git init -q -b alerts-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add alerts.json
+          git commit -q -m "Alerts sent $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" alerts-data
