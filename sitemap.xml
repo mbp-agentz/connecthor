@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- ConnecTHOR is a single page; data updates live, so no lastmod -->
+<!-- ConnecTHOR is one page plus the privacy policy; data updates live, so no lastmod -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://connecthor.org/</loc>
+  </url>
+  <url>
+    <loc>https://connecthor.org/privacy</loc>
   </url>
 </urlset>

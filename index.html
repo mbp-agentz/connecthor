@@ -251,7 +251,14 @@
     .heim-g span{color:var(--muted)}
     .heim-card{border:1px solid;border-radius:10px;padding:10px;background:var(--card2);cursor:pointer}
     /* one result per tool in colour; the rest greyed out but still clickable */
-    .dim-note{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center;padding:6px 0;border-top:1px dashed var(--border);margin-top:2px}
+    .gate{display:block;position:relative;z-index:3;margin:-46px 6px;padding:14px;border:1px solid color-mix(in srgb,var(--c) 67%,transparent);border-radius:6px;background:color-mix(in srgb,var(--c) 7%,#0b0d11);color:var(--text);text-decoration:none}
+    .gate.last{margin-bottom:0}
+    .gate b{display:block;font:700 22px/1.1 Rajdhani,sans-serif}.gate span{display:block;font-size:13px;line-height:1.45;color:#cbd5e1;margin:5px 0 11px}
+    .gate i{display:block;min-height:40px;font:700 17px/40px Rajdhani,sans-serif;text-transform:uppercase;letter-spacing:.04em;text-align:center;background:var(--c);color:#0b0f16;border-radius:4px}
+    .gate-row{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid color-mix(in srgb,var(--c) 53%,transparent);border-radius:4px;background:color-mix(in srgb,var(--c) 7%,#0b0d11);color:#e2e8f0;font-size:13px;text-decoration:none}.gate-row b{color:var(--c);white-space:nowrap}
+    .gate:hover,.gate-row:hover{border-color:var(--c)}.gate:focus-visible,.gate-row:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+    .unlock-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:400;width:max-content;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--green);border-radius:6px;padding:12px 16px;font-size:14px}.unlock-toast b{color:#4ade80}
+    @media(max-width:1100px){.unlock-toast{bottom:auto;top:12px}}
     .heim-card.dim{pointer-events:none;opacity:.5;filter:grayscale(1) blur(2.5px);border-color:var(--line)!important}
     .heim-card:hover{background:rgba(96,165,250,0.08)}
     .heim-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
@@ -1291,8 +1298,20 @@ const aggAgo=t=>{const h=(Date.now()-Date.parse(t))/36e5;return h>=48?Math.round
 // aggregaTHOR's favicon (globe emblem, copied from https://aggregathor.com/favicon.svg on 2026-11-24), inline so the tab
 // needs no request; that small version is drawn for 16–32 px, the detailed /brand/emblem.svg only suits 64 px and up
 const AggIcon=()=><svg className="agg-ico" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0b0e14"/><g fill="none" stroke="#7AA2FF" strokeLinecap="round"><path d="M9.5 24.5 A24 24 0 0 1 54.5 24.5 M9.5 39.5 A24 24 0 0 0 54.5 39.5" strokeWidth="3.2"/><circle cx="32" cy="32" r="15.5" strokeWidth="3.4"/><circle cx="32" cy="32" r="10.5" strokeWidth="1.8"/><ellipse cx="32" cy="32" rx="4.6" ry="10.5" strokeWidth="1.6"/><path d="M22.6 27.5 H41.4 M22.6 36.5 H41.4" strokeWidth="1.5"/></g><g fill="#7AA2FF"><rect x="4" y="27.6" width="14" height="3.2" rx="1"/><rect x="4" y="33.2" width="14" height="3.2" rx="1"/><rect x="46" y="27.6" width="14" height="3.2" rx="1"/><rect x="46" y="33.2" width="14" height="3.2" rx="1"/></g></svg>;
-// one "hidden" note above a tool's greyed-out results (not one per card); the greyed cards are inert: no click, no focus
-const withNote=(els,at)=>at>=0&&at<els.length?[...els.slice(0,at),<div key="dim-note" className="dim-note">🔒 Hidden – coming soon</div>,...els.slice(at).map(e=>React.cloneElement(e,{inert:''}))]:els;
+// Every tool shows its first result; the rest is greyed out (inert: no click, no focus) until the visitor signs up by
+// email on /unlock (owner, 2027-01-02). The cookie is set by /api/unlock/confirm. A sign-up gate, not protection: the
+// tool data is public. First list of a tool gets the box, further lists (Loki) a row: pass the same `seen` object.
+const UNLOCKED=/(?:^|; )ct_unlocked=1(?:;|$)/.test(document.cookie);
+const UNLOCK_BACK=UNLOCKED?(location.hash.match(/^#unlocked(?:=([a-z]+))?$/)||null):null; // coming back from /unlock: open that tool
+const GATE={tyr:['#f87171','war bet','war bets'],mj:['#22d3ee','hotspot','hotspots'],loki:['#4ade80','finding','findings'],valk:['#fbbf24','pick','picks'],heim:['#60a5fa','country','countries']};
+const withNote=(els,at,k,seen={})=>{
+  if(at<0||at>=els.length)return els;
+  if(UNLOCKED)return els.map(e=>React.cloneElement(e,{className:e.props.className.replace(' dim','')}));
+  const n=els.length-at,[c,one,many]=GATE[k],what=`${n} more ${n===1?one:many}`,rest=els.slice(at).map(e=>React.cloneElement(e,{inert:''}));
+  if(seen.box)return[...els.slice(0,at),<a key="gate" className="gate-row" style={{'--c':c}} href={'/unlock?tool='+k}><span>🔒 {what} hidden</span><b>Get in first ›</b></a>,...rest];
+  seen.box=true;
+  return[...els.slice(0,at),rest[0],<a key="gate" className={`gate${n===1?' last':''}`} style={{'--c':c}} href={'/unlock?tool='+k}><b>🔒 Get in first</b><span>{what} {n===1?'is':'are'} hidden. Sign up with your email to see {n===1?'it':'them'}.</span><i>Unlock</i></a>,...rest.slice(1)];
+};
 const AGG_KINDS=[['top','Top stories','Researched stories on the biggest bets'],['trending','Trending','Where the most money moved today'],['signal','Signals','Found by Mjölnir, Heimdall, Loki and Valkyries']];
 const HEIM_URL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'/heimdall.json':'https://raw.githubusercontent.com/mbp-agentz/connecthor/heimdall-data/heimdall.json';
 async function fetchHeim(){const r=await fetch(HEIM_URL,{cache:'no-cache'});if(!r.ok)throw new Error('Heimdall HTTP '+r.status);const d=await r.json();if(!d||!Array.isArray(d.countries))throw new Error('bad Heimdall data');return d}
@@ -2139,6 +2158,9 @@ const flyToSig=x=>{const g=globeEl.current;if(!g||!x||x.lat==null)return;lastTou
 const openBolt=id=>{lastTouch.current=Date.now();setHighlighted(null);setSelected(null);setCountry(null);setBolt(id);flyToSig(sigById.get(id))};
 // "newest" lightning: the later of the moment the odds and the prices did half their 24h move
 const toggleMj=()=>{const on=!mjolnir;setBolt(null);setMjEx(false);setMjolnir(on);setMjOpen(on);if(on)setToolsOpen(false)};
+// back from /unlock: switch on and open the tool the visitor came from, and say so for a few seconds
+const[unlockMsg,setUnlockMsg]=useState(!!UNLOCK_BACK);
+useEffect(()=>{if(!UNLOCK_BACK)return;const go={tyr:toggleTyr,mj:toggleMj,loki:toggleLoki,valk:toggleValk,heim:toggleHeim}[UNLOCK_BACK[1]];if(go)go();const t=setTimeout(()=>setUnlockMsg(false),7000);return()=>clearTimeout(t)},[]);
 // switching on turns the globe to where most bolts strike (Middle East to Europe)
 useEffect(()=>{if(!mjolnir||!globeEl.current||selRef.current)return;lastTouch.current=Date.now();globeEl.current.controls().autoRotate=false;globeEl.current.pointOfView({lat:mobile?18:32,lng:30,altitude:mobile?2.8:2.5},REDUCED_MOTION?0:1600)},[mjolnir]);
 // Desktop: opening Mjölnir's panel flies to its lightning, the newest one when there are several (owner, 2026-11-26)
@@ -2215,7 +2237,7 @@ const TOOLS=[
  {k:'ins',soon:true,n:'Insights',on:false,open:soonOpen==='ins',sw:null,op:()=>setSoonOpen(o=>o==='ins'?null:'ins'),st:'Coming soon',top:'',pro:true},
  {k:'pizza',soon:true,n:'Doughcon',on:false,open:soonOpen==='pizza',sw:null,op:()=>setSoonOpen(o=>o==='pizza'?null:'pizza'),st:'Coming soon',top:''},
 ];
-const onTools=TOOLS.filter(x=>x.on);
+const onTools=TOOLS.filter(x=>x.on),lokiSeen={};
 // mobile live strip: the active tools, and Tyr always (its card is the default view on phones, owner 2026-11-27)
 const stripTools=TOOLS.filter(x=>x.on); // owner 2026-11-27: every tool off on load, a card only while its tool is on
 
@@ -2496,7 +2518,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="loki-bet"><b className="mono">{fmtVol(f.usd)}</b> {f.side==='SELL'?'sold':'bought'} {f.outcome} at {fmtCents(f.price)} → now <b className="mono">{fmtCents(f.now)}</b></div>
 <div className="loki-lead">⏱ {fmtLead(f.leadMin)} before <a href={f.demo?undefined:f.headline.url} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>{f.headline.title}</a> <span className="loki-src">· {f.headline.source}</span></div>
 <div className="heim-chs"><span className={`heim-ch${w&&w.isNew?' on loki-on':''}`}>{w&&w.isNew?'🆕 new wallet':'👤 wallet'} · {w?(w.more?'500+ trades':`${w.acts} trades${w.ageDays!=null?`, ${w.ageDays} d old`:''}`):'unknown'}</span>{f.demo?<span className="heim-ch">{f.who}</span>:<a className="heim-ch" href={`https://polymarket.com/profile/${f.wallet}`} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>{f.who} ↗</a>}<span className="heim-ch">{fmtTime(f.time)}</span></div>
-</div>}),1):<div className="heim-empty">No early bets in the last 24 hours.</div>}
+</div>}),1,'loki',lokiSeen):<div className="heim-empty">No early bets in the last 24 hours.</div>}
 {lokiData.freshLog&&<><div className="loki-h">🆕 NEW WALLETS, LONG SHOTS</div>
 {(()=>{const today=lokiData.fresh||[],l=today.length?today:lokiData.freshLog.slice(0,3),T=lokiData.freshTest;return<>
 {!today.length&&<div className="heim-empty">None in the last 24 hours.{l.length?' The latest before that:':''}</div>}
@@ -2504,7 +2526,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="loki-q">{f.question}</div>
 <div className="loki-bet"><b className="mono">{fmtVol(f.usd)}</b> on {f.outcome} at {fmtCents(f.price)}{today.length&&f.now!=null?<> → now <b className="mono">{fmtCents(f.now)}</b></>:null}</div>
 <div className="heim-chs"><span className="heim-ch">{f.firstEver?'first trade ever':'first trades that day'}</span><a className="heim-ch" href={`https://polymarket.com/profile/${f.wallet}`} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}>{f.who} ↗</a><span className="heim-ch">{new Date(f.time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div>
-</div>),1)}
+</div>),1,'loki',lokiSeen)}
 {T&&<div className="loki-lead">Worth a look, not a better forecast: in {T.n} past cases such bets came true {pct(T.won)} of the time. All bets of that size and price: {pct(T.allWon)}.</div>}</>})()}</>}
 {lokiData.groupLog&&<><div className="loki-h">👥 MANY NEW ACCOUNTS, SAME LONG SHOT</div>
 {(()=>{const today=lokiData.groups||[],l=today.length?today:lokiData.groupLog.slice(0,3),T=lokiData.groupTest;return<>
@@ -2513,14 +2535,14 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="loki-q">{g.question}</div>
 <div className="loki-bet">About <b>{pct(g.share)}</b> of {g.buyers} buyers of {g.outcome} {today.length?'are':'were'} new accounts{T?`, usual is ${pct(T.usual)}`:''}</div>
 <div className="heim-chs"><span className="heim-ch">paid {fmtCents(g.price)} on average</span>{!today.length&&<span className="heim-ch">{new Date(g.time).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>}</div>
-</div>),1)}
+</div>),1,'loki',lokiSeen)}
 {T&&<div className="loki-lead">An observation, not a warning: in {T.n} past cases such bets came true {pct(T.won)} of the time, at an average price of {fmtCents(T.paid)}. The price already said as much.</div>}</>})()}</>}
 <div className="loki-h">🧪 SUSPICIOUS VOLUME</div>
 {(()=>{const v=lokiData.volume.filter(x=>x.score>=25);return v.length?withNote(v.map((x,i)=><a key={x.id} className={`heim-card loki-vol${i?' dim':''}`} href={x.url} target="_blank" rel="noopener noreferrer">
 <div className="heim-top"><span className="loki-q">{x.question}</span><span className="heim-lvl" style={{color:volColor(x.score),borderColor:volColor(x.score)+'88'}}>{x.score}/100</span></div>
 <div className="bet-bar"><span style={{width:x.score+'%',background:volColor(x.score)}}></span></div>
 <div className="heim-chs"><span className="heim-ch">🔁 round trips {pct(x.roundTrip)}</span><span className="heim-ch">🐋 top 3 wallets {pct(x.top3)}</span><span className="heim-ch">{x.trades} trades · {fmtVol(x.usd)}</span></div>
-</a>),1):<div className="heim-empty">No market's volume looks staged right now.</div>})()}
+</a>),1,'loki',lokiSeen):<div className="heim-empty">No market's volume looks staged right now.</div>})()}
 </>}
 <div className="heim-foot">How it's measured, every hour: the 40 busiest geopolitical Polymarket markets, their trades of the last 24 hours, and the headlines of our five news feeds plus GDELT. 🕵️ An early bet is a trade of $5K or more, at 90¢ or less, placed 5 min to 12 h before the first headline naming the market's country and topic (with no such headline in the 6 h before), and the price has since moved 3 points or more its way. 🆕 New wallet: under 7 days old or 5 trades or fewer. 🆕 New wallets, long shots: $2.5K or more on an outcome priced 35¢ or less in a war market, by a wallet whose first trade was at most a day before. 👥 Many new accounts: at least 10 accounts no more than 7 days old, making up 40% or more of the day's buyers of an outcome at 35¢ or less in a war market (buys of $10 or more; the share is estimated from up to 40 buyers). 🔁 Round trips: volume from wallets that bought and sold the same side. Kalshi trades are anonymous, so Loki covers Polymarket only.</div>
 </div></div></Boundary>}
@@ -2534,7 +2556,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 {valkData.picks.length?withNote(valkData.picks.map((p,i)=><div key={p.id+p.outcome} className={`heim-card valk-card${i?' dim':''}`} role="button" tabIndex={0} onClick={()=>lokiGo(p)} onKeyDown={e=>{if(e.key==='Enter')lokiGo(p)}}>
 <div className="heim-top"><span className="loki-q">{p.question}</span><span className="heim-lvl valk-side">{p.outcome}</span></div>
 <div className="loki-bet"><b>{p.wallets} of {valkData.wallets.length}</b> wallets · <b className="mono">{fmtVol(p.value)}</b> · avg entry {fmtCents(p.avg)} → now <b className="mono">{fmtCents(p.now)}</b>{p.recent?<span className="valk-new"> · {p.recent} new this week</span>:null}</div>
-</div>),1):<div className="heim-empty">The top wallets hold no open geopolitical positions right now.</div>}
+</div>),1,'valk'):<div className="heim-empty">The top wallets hold no open geopolitical positions right now.</div>}
 <div className="loki-h valk-h">🏆 TOP WALLETS · RESOLVED GEOPOLITICS, 120 DAYS</div>
 <div className="valk-wallets">{valkData.wallets.slice(0,10).map((w,i)=><a key={w.wallet} className="valk-w" href={`https://polymarket.com/profile/${w.wallet}`} target="_blank" rel="noopener noreferrer">
 <span className="valk-rank mono">{i+1}</span><span className="valk-name">{w.who}</span><span className="mono valk-pnl">+{fmtVol(w.pnl)}</span><span className="valk-meta">{pct(w.hitRate)} hit · {w.markets} mkts · {w.leadDays} d early</span></a>)}</div>
@@ -2611,7 +2633,7 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="heim-top"><b>{x.flash?'⚡ ':''}{x.country}</b><span className="heim-lvl" style={{color:K.c,borderColor:K.c+'88'}}>{K.t} · {x.score}</span></div>
 <div className="heim-q">{x.q}</div>
 <div className="heim-chs"><span className="heim-ch">🎲 odds {fmtChg(x.d)} pts</span>{top&&<span className="heim-ch">📈 {top.n} {fmtPct(top.chg)}</span>}{x.boost?<span className="heim-ch on">{x.boost>0?'＋':'−'}{Math.abs(x.boost)} {x.boost>0?'backed':'contradicted'} by {x.amps.join(', ')||'amplifiers'}</span>:null}</div>
-</div>}),1):<div className="heim-empty">No hotspot has a matching market right now.</div>}
+</div>}),1,'mj'):<div className="heim-empty">No hotspot has a matching market right now.</div>}
 <div className="heim-foot">How it's measured, every hour: per hotspot the Polymarket market with the most trading today against its exposed prices (Yahoo Finance, Twelve Data; fear gauges OVX, GVZ, VIX; Bitcoin and tokenised gold from Coinbase or Kraken). Each 24-hour move is divided by a normal day for that price; crypto counts half. Lightning from a score of {MJ_FLASH}. Fear gauges and crypto add or take up to 15 points when they back or contradict a signal, and never make one on their own.{mjData?` Scanned ${fmtTime(mjData.updated)}.`:''}</div>
 </div></div></Boundary>}
 {soonOpen&&(()=>{const S={pizza:['Doughcon','Pentagon pizza watch','How busy the pizza places around the Pentagon are versus a normal evening, as a crisis early warning. Coming once live foot-traffic data is connected.'],ins:['Insights','Wallet profiles','Profiles of the bettors who really call geopolitics right: track record, edge over the market price, the markets they move. A subscriber feature.']}[soonOpen];return<Boundary name="Coming soon panel" className="pizza-drawer"><div className="pizza-drawer heim-drawer" role="dialog" aria-label={S[0]+': coming soon'}>
@@ -2626,10 +2648,10 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 <div className="heim-intro">{tyr?null:<b style={{color:"#f87171"}}>Tyr is off: war bets are hidden everywhere. </b>}War and conflict bets are hidden until Tyr is on, because they drown out everything else. Pick which kinds show on the globe, in the country lists and in Top Bets.</div>
 <div className="heim-global">{TYR_KINDS.map(([k,l])=><div key={k} className="heim-g"><span>{l}</span><b>{(n=>`${n} bet${n===1?'':'s'}`)(tyrList.filter(x=>x.k===k).length)}{tyrF[k]?'':' · hidden'}</b></div>)}</div>
 <div className="loki-h" style={{color:'#f87171'}}>⚔️ BUSIEST WAR BETS SHOWN</div>
-{(()=>{const xs=tyrList.filter(x=>tyrF[x.k]).slice(0,12);return xs.length?withNote(xs.map(({m,k},i)=><div key={m.id} className={`heim-card${i?' dim':''}`} style={{borderColor:'#f8717166'}} role="button" tabIndex={0} onClick={()=>{if(mobile)setTyrOpen(false);setSelected(m)}} onKeyDown={e=>{if(e.key==='Enter')setSelected(m)}}>
+{(()=>{const xs=tyrList.filter(x=>tyrF[x.k]).filter((x,i)=>!i||x.m.source!=='kalshi').slice(0,12);return xs.length?withNote(xs.map(({m,k},i)=><div key={m.id} className={`heim-card${i?' dim':''}`} style={{borderColor:'#f8717166'}} role="button" tabIndex={0} onClick={()=>{if(mobile)setTyrOpen(false);setSelected(m)}} onKeyDown={e=>{if(e.key==='Enter')setSelected(m)}}>
 <div className="heim-top"><span className="loki-q">{m.question}</span><span className="heim-lvl" style={{color:'#f87171',borderColor:'#f8717188'}}>{fmtProb(m.probability)}</span></div>
 <div className="heim-chs"><span className="heim-ch">{TYR_KINDS.find(x=>x[0]===k)[1]}</span><span className="heim-ch">{m.country||'—'}</span><span className="heim-ch">{fmtVol(m.vol24||m.volume||0)}{m.vol24?' 24h':''}</span></div>
-</div>),1):<div className="heim-empty">No war bets of the kinds switched on.</div>})()}
+</div>),1,'tyr'):<div className="heim-empty">No war bets of the kinds switched on.</div>})()}
 </div></div></Boundary>}
 {!mobile&&mjOpen&&!mjolnir&&<OffDrawer k="mj" name="Mjölnir" sub="Odds vs. markets" pitch="Strikes when betting odds and the region's own prices disagree." more="Each hotspot's busiest betting market against its stocks, commodities and currency, every hour. Lightning where one side moves far beyond a normal day and the other doesn't." onOn={toggleMj} onClose={()=>setMjOpen(false)}/>}
 {!mobile&&lokiOpen&&!loki&&<OffDrawer k="loki" name="Loki" sub="Early bets and fake volume" pitch="Exposes insider bets and fake trading volume." more={LOKI_MORE} onOn={toggleLoki} onClose={()=>setLokiOpen(false)}/>}
@@ -2659,12 +2681,13 @@ atmosphereColor={mjolnir?'#22d3ee':'#3b82f6'} atmosphereAltitude={mjolnir?0.2:0.
 {heimCh.official&&<span className={`heim-ch${h.official.lit?' on':''}`}>🏛️ {h.official.none?'travel warnings not loaded':h.official.lit?h.official.why.join(' · '):h.official.items.length?'warnings '+h.official.items.map(x=>x.src+' '+x.level).join(' · '):'no travel warning'}</span>}
 </div>
 {h.air.faaHit&&<div className="heim-q">FAA airports: {h.air.faa.stops.slice(0,4).join(' · ')}{h.air.faa.equip.length?` · equipment: ${h.air.faa.equip.slice(0,6).join(', ')}`:''}</div>}
-{h.odds.lit&&h.odds.m&&<div className="heim-q">{h.odds.m.question}</div>}
+{h.odds.lit&&h.odds.m&&(!i||h.odds.m.source!=='kalshi')&&<div className="heim-q">{h.odds.m.question}</div>}
 {heimCh.net&&h.net.bet&&<div className="heim-q">{h.net.bet.q} (${fmtK(h.net.bet.vol)})</div>}
-</div>}),1):<div className="heim-empty">All quiet: no country shows a spike right now.</div>}
+</div>}),1,'heim'):<div className="heim-empty">All quiet: no country shows a spike right now.</div>}
 <div className="heim-foot">How it's measured: ✈️ two or more tankers, spy or patrol planes within 800 km of the capital, or an emergency squawk (big home bases like the USA or UK count emergencies only); for the USA also FAA ground stops (three or more airports, or a nationwide stop, which is worth watching on its own). 📰 three or more headlines in our news feed in the last 12 hours. 📈 a real-money war market (not one that ends within 3 days) moved 5 points or more in 24 hours. 📖 the country's Wikipedia article had twice its usual daily views (and 3,000+) yesterday; it counts on the news channel. 🔎 a search naming the country plus a war word is in Google's "trending now" list (US, UK, Germany, Canada, Australia, India) with 1,000+ searches, or two such searches; also on the news channel. 🏛️ a US, German or UK travel warning was raised since the last check, called for departure, or was updated in the last 3 days at level 3 or 4 (levels: 1 normal … 4 do not travel). 💻 a real-money bet ($10K+) on an internet blackout, cyberattack or sabotage naming the country moved 5 points or more in 24 hours, or AWS reports an outage in a region there; the backbone line (GitHub, Cloudflare, AWS status pages) is context for the whole world. Warnings, Wikipedia, Google Trends and the net bets are checked every 3 hours{heimData?` · last ${fmtTime(heimData.updated)}`:''}. {!air&&'Aircraft feed not loaded yet. '}{!news.length&&'News feed not loaded yet.'}</div>
 </div></div></Boundary>}
 
+{unlockMsg&&<div className="unlock-toast" role="status"><b>Unlocked.</b> All five tools are open on this device.</div>}
 <Boundary name="Ticker" className="ticker"><div className="ticker">
 <span className="ticker-lbl"><span className="livedot"></span>BREAKING</span>
 <Ticker items={tickerItems}/>
