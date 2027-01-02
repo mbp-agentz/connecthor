@@ -4,6 +4,7 @@
 User-agent: *
 Disallow: /api/
 Disallow: /tools/
+Disallow: /lib/
 Disallow: /workers/
 Disallow: /*.md$
 Disallow: /pizza-venues.json
