@@ -7,7 +7,7 @@
 // Needs the secret GH_TOKEN: a fine-grained GitHub token for mbp-agentz/connecthor and
 // mbp-agentz/aggregathor with only "Actions: Read and write". Deployed by .github/workflows/ticker.yml.
 // Free plan: one cron trigger (the account has only 5, shared with other Workers) that fires at :05
-// and :25, 48 invocations and about 60 GitHub API calls a day.
+// and :25, 48 invocations and about 110 GitHub API calls a day.
 const REPO = 'mbp-agentz/connecthor';
 // workflow file, every how many hours (UTC hour divisible by it)
 const PLAN = [
@@ -15,6 +15,7 @@ const PLAN = [
   ['loki.yml', 1],
   ['heimdall.yml', 3],
   ['valkyries.yml', 6],
+  ['markets.yml', 1], // stored markets for the first seconds of a visit; also at :25
   ['aggregathor.yml', 1], // slims aggregaTHOR's newest stories for the page's tab
 ];
 // aggregaTHOR (sister site) turns these findings into news; its own 3-hour schedule is skipped by
@@ -47,10 +48,10 @@ export default {
     if (!env.GH_TOKEN) return console.error('GH_TOKEN is not set: nothing started');
     const at = new Date(event.scheduledTime), hour = at.getUTCHours();
     if (at.getUTCMinutes() >= AGGREGATHOR.minute) {
-      if (hour % AGGREGATHOR.every) return;
-      const jobs = [dispatch(env, AGGREGATHOR.wf, AGGREGATHOR.repo)];
+      const jobs = [dispatch(env, 'markets.yml')];
+      if (hour % AGGREGATHOR.every === 0) jobs.push(dispatch(env, AGGREGATHOR.wf, AGGREGATHOR.repo));
       if (hour === RESEARCH.hour) jobs.push(dispatch(env, RESEARCH.wf, AGGREGATHOR.repo, RESEARCH.inputs));
-      return console.log('aggregaTHOR ' + (await Promise.all(jobs)).join(' · '));
+      return console.log((await Promise.all(jobs)).join(' · '));
     }
     const wfs = due(hour);
     console.log((await Promise.all(wfs.map(wf => dispatch(env, wf)))).join(' · '));

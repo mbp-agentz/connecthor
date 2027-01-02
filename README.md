@@ -80,27 +80,9 @@ All public and keyless. On Cloudflare Pages every REST call goes through `/api` 
 
 The market detail panel lists **the same question on other venues** with the odds gap, e.g. Polymarket 40% vs Kalshi 34% (−6). The Markets tab filters by venue.
 
-Globe arcs connect every location a market mentions (e.g. *Israel strike on Iran* draws Israel ↔ Iran). If Polymarket is unreachable the page falls back to sample markets and a clearly labelled simulated flow.
+Globe arcs connect every location a market mentions (e.g. *Israel strike on Iran* draws Israel ↔ Iran). If Polymarket is unreachable the page shows the last stored markets (at most 6 hours old, with their age).
 
 ## 🛠️ Customization
-
-### Add Your Own Markets
-
-Edit the `MARKETS` array in `index.html`:
-
-```javascript
-const SAMPLE_MARKETS = [
-  {
-    id: 'unique-id',
-    question: 'Your market question?',
-    outcomePrices: '0.65,0.35',  // YES,NO probabilities
-    volume: '1000000',
-    slug: 'polymarket-slug',
-    endDate: '2026-12-31'
-  },
-  // ... more markets
-];
-```
 
 ### Add Location Keywords
 

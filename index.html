@@ -13,6 +13,11 @@
     // (Kalshi, news, military aircraft). Keeps a shared #m=<market> link intact.
     if(/github\.io$/.test(location.hostname))location.replace('https://connecthor.org/'+location.hash);
   </script>
+  <script>
+    // Head start: the stored Polymarket markets (tools/markets.mjs, every half hour) load while React and Babel do,
+    // so the globe opens with real bets; the live venues replace them as they answer (loadPoly)
+    window.__markets=fetch(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'/markets.json':'https://raw.githubusercontent.com/mbp-agentz/connecthor/markets-data/markets.json').then(r=>r.ok?r.json():null).catch(()=>null);
+  </script>
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -762,28 +767,8 @@ async function fetchPizza(){
 }
 
 // ============ MARKETS DATA ============
-const MARKETS=[
-{id:'1',question:'Will Trump win the 2028 presidential election?',probability:0.42,volume:45000000,source:'polymarket',lat:38.9,lng:-77,country:'USA',category:'Trump'},
-{id:'2',question:'Will Trump fire Fed Chair Powell before May 2027?',probability:0.18,volume:12000000,source:'polymarket',lat:38.89,lng:-77.04,country:'USA',category:'Trump'},
-{id:'3',question:'Will Ukraine retake Crimea by 2028?',probability:0.08,volume:8500000,source:'polymarket',lat:45.3,lng:34.1,country:'Ukraine',category:'Conflict'},
-{id:'4',question:'Russia x Ukraine ceasefire by end of 2026?',probability:0.22,volume:15000000,source:'polymarket',lat:50.45,lng:30.52,country:'Ukraine',category:'Conflict'},
-{id:'5',question:'Will China invade Taiwan by 2027?',probability:0.09,volume:22000000,source:'polymarket',lat:25.03,lng:121.57,country:'Taiwan',category:'Conflict'},
-{id:'6',question:'US military strike on Iran in 2026?',probability:0.27,volume:6000000,source:'polymarket',lat:35.69,lng:51.39,country:'Iran',category:'Conflict'},
-{id:'7',question:'Will the US enter a recession in 2027?',probability:0.3,volume:18000000,source:'polymarket',lat:40.71,lng:-74.01,country:'USA',category:'Economy'},
-{id:'8',question:'Will Bitcoin reach $150K by end of 2026?',probability:0.21,volume:35000000,source:'polymarket',lat:37.77,lng:-122.42,country:'USA',category:'Economy'},
-{id:'9',question:'Will Trump impose 50% tariffs on China?',probability:0.35,volume:9500000,source:'polymarket',lat:39.9,lng:116.4,country:'China',category:'Trade'},
-{id:'10',question:'Will the EU retaliate with counter-tariffs?',probability:0.6,volume:4500000,source:'polymarket',lat:50.85,lng:4.35,country:'EU',category:'Trade'},
-{id:'11',question:'Will Netanyahu remain PM through 2026?',probability:0.71,volume:3200000,source:'polymarket',lat:31.77,lng:35.22,country:'Israel',category:'Politics'},
-{id:'12',question:'Israel military strike on Iran by end of 2026?',probability:0.24,volume:7200000,source:'polymarket',lat:32.08,lng:34.78,country:'Israel',category:'Conflict'},
-{id:'13',question:'Will Macron resign before his term ends?',probability:0.15,volume:2800000,source:'polymarket',lat:48.86,lng:2.35,country:'France',category:'Politics'},
-{id:'14',question:'Will Putin remain President through 2027?',probability:0.9,volume:5500000,source:'polymarket',lat:55.76,lng:37.62,country:'Russia',category:'Politics'},
-{id:'15',question:'India x Pakistan military clash by end of 2026?',probability:0.14,volume:2100000,source:'manifold',lat:28.61,lng:77.21,country:'India',category:'Conflict'},
-{id:'16',question:'Will the US acquire Greenland?',probability:0.04,volume:8000000,source:'polymarket',lat:64.18,lng:-51.72,country:'Greenland',category:'Trump'},
-{id:'17',question:'Will North Korea test an ICBM in 2026?',probability:0.55,volume:3500000,source:'polymarket',lat:39.03,lng:125.75,country:'North Korea',category:'Conflict'},
-{id:'18',question:'US military action against Venezuela in 2026?',probability:0.33,volume:6800000,source:'polymarket',lat:10.49,lng:-66.88,country:'Venezuela',category:'Conflict'},
-{id:'19',question:'Will the Fed cut rates below 3% in 2027?',probability:0.38,volume:7500000,source:'polymarket',lat:38.89,lng:-77.04,country:'USA',category:'Economy'},
-{id:'20',question:'NATO invokes Article 5 in 2026?',probability:0.03,volume:2600000,source:'polymarket',lat:50.88,lng:4.42,country:'NATO',category:'Conflict'},
-];
+// No sample markets: until the first real ones arrive the page says it is loading (owner, 2027-01-02)
+const SNAP_MAX=6*36e5; // stored markets older than this are not shown
 
 // ============ POLYMARKET ============
 // Public, keyless endpoints: Gamma (events/markets), Data API (trades, price history)
@@ -1733,12 +1718,12 @@ function App(){
 const globeEl=useRef();
 const globeWrap=useRef();
 const[gsize,setGsize]=useState({w:0,h:0});
-const[markets,setMarkets]=useState(()=>layoutMarkets(MARKETS.map(m=>({...m,links:getLocs(m.question).filter(l=>l.country!==m.country)}))));
+const[markets,setMarkets]=useState([]);
 const[news,setNews]=useState([]);
 const[newsSource,setNewsSource]=useState('loading');
 const[newsLoading,setNewsLoading]=useState(true);
 
-const[dataSource,setDataSource]=useState('sample');
+const[dataSource,setDataSource]=useState('loading'); // loading → snapshot (stored markets) → live; down = no venue answered
 const[selected,setSelected]=useState(null);
 const[country,setCountry]=useState(null); // country panel: every market in one place
 // Dots and rings are sized in degrees, so they'd grow with the zoom and never separate; scale them
@@ -1806,18 +1791,27 @@ return()=>clearInterval(i);
 
 useEffect(()=>{
 const FETCHERS={polymarket:fetchPoly,kalshi:fetchKalshi,manifold:fetchManifold,predictit:fetchPredictIt};
-const loadPoly=async()=>{
-const keys=Object.keys(FETCHERS);
-const res=await Promise.allSettled(keys.map(k=>FETCHERS[k]()));
-const st={},all=[];
-res.forEach((r,i)=>{const k=keys[i];if(r.status==='fulfilled'&&r.value.length){st[k]=r.value.length;all.push(...r.value)}else{st[k]=0;console.log(srcName(k)+' unavailable:',r.reason?.message||'no geo markets')}});
-setVenues(st);
-if(all.some(isUSD)){
+// Every venue shows up as soon as it answers: Kalshi's discovery takes 20 s and must not hold back Polymarket
+const by={},keys=Object.keys(FETCHERS);let stored=null; // stored = time of the snapshot while it stands in for Polymarket
+const show=()=>{
+const all=keys.flatMap(k=>by[k]||[]),poly=(by.polymarket||[]).length>0;
+// Polymarket carries the page; without it wait for its answer, then any other real-money venue will do (Manifold alone made NEH 0)
+if(!poly&&(by.polymarket===undefined||!all.some(isUSD))){if(keys.every(k=>by[k]))setDataSource(d=>d==='loading'?'down':d);return}
+setVenues(Object.fromEntries(keys.map(k=>[k,(by[k]||[]).length])));
 // keep live Polymarket prices from the stream when a refresh lands
 setMarkets(prev=>{const old=new Map(prev.map(m=>[m.id,m]));return layoutMarkets(all.map(m=>{const o=old.get(m.id);return o&&o.flashAt?{...m,probability:o.probability,flash:o.flash,flashAt:o.flashAt}:m}))});
-setDataSource('live');setLastUpd(new Date());setSelected(s=>s&&(all.find(m=>m.id===s.id)||s));
-}
+setDataSource(stored?'snapshot':'live');setLastUpd(stored||new Date());setSelected(s=>s&&(all.find(m=>m.id===s.id)||s));
 };
+const loadPoly=()=>Promise.all(keys.map(async k=>{
+let ms=[];
+try{ms=await FETCHERS[k]();if(!ms.length)console.log(srcName(k)+' unavailable: no geo markets')}catch(e){console.log(srcName(k)+' unavailable:',e.message)}
+if(k==='polymarket'){if(!ms.length&&stored)return;stored=null} // no live answer: the stored markets stay, with their time
+by[k]=ms;show();
+}));
+window.__markets.then(d=>{
+const t=d&&Date.parse(d.updated);if(by.polymarket||!t||Date.now()-t>SNAP_MAX||!Array.isArray(d.markets))return;
+const ms=d.markets.filter(m=>!(Date.parse(m.endDate||'')<Date.now()));if(ms.length){stored=new Date(t);by.polymarket=ms;show()}
+});
 loadPoly();const i=setInterval(loadPoly,300000);
 fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson').then(r=>r.json()).then(d=>setCountries(d)).catch(()=>{});
 return()=>clearInterval(i);
@@ -1892,7 +1886,7 @@ if(pulse)pulseTrades(fresh);else replayTrades(fresh);
 const load=async()=>{
 if(document.hidden&&!first)return;
 try{const cids=marketsRef.current.filter(m=>m.source==='polymarket'&&m.conditionId).sort((a,b)=>(b.vol24||0)-(a.vol24||0)).slice(0,20).map(m=>m.conditionId); // v2 takes at most 20 ids
-if(!cids.length)return; // still on sample markets: wait, or the off-topic global feed (sports, crypto) fills Flow
+if(!cids.length)return; // no markets yet: wait, or the off-topic global feed (sports, crypto) fills Flow
 const ts=await fetchTrades(cids);setTradesLive(true);ingest(ts,!first);first=false}
 catch(e){setTradesLive(v=>v===null?false:v);console.log('Trades error:',e.message)}
 };
@@ -2109,13 +2103,13 @@ const alerts=useMemo(()=>{const a=[];
   return a},[faaData,heimData]);
 const alertKey=alerts.map(x=>x.key).join('|');
 const tickerItems=useMemo(()=>{
-const head=[...alerts,{text:`📉 Nothing Ever Happens Index: ${neh.score} (${nl.t})`},
+const head=[...alerts,...(neh.n?[{text:`📉 Nothing Ever Happens Index: ${neh.score} (${nl.t})`}]:[]),
 ...movers.slice(0,3).map(m=>({text:`${m.change24>0?'📈':'📉'} ${m.question} ${fmtProb(m.probability)} (${fmtChg(m.change24)} 24h)`,onClick:()=>setSelected(m)})),
 ...geoWhales.map(t=>({text:`🐋 ${fmtVol(t.usd)} ${t.side} ${t.outcome} — ${t.title}`,href:t.url}))];
 let r;if(news.length===0){r=[...head,{text:'Loading live news…'}];r.placeholder=true}
 else r=[...head,...news.slice(0,15).map(n=>({text:(n.isBreaking?'🔴 ':'')+n.source+': '+n.title,href:n.url}))];
 r.alertKey=alertKey;return r;
-},[news,dc,pizzaSim,neh.score,movers,geoWhales,alertKey]);
+},[news,dc,pizzaSim,neh.score,neh.n,movers,geoWhales,alertKey]);
 const cats=['All','Conflict','Trump','Politics','Economy','Trade'];
 const hot=useMemo(()=>hotspots(bets),[bets]);
 const hotByCountry=useMemo(()=>new Map(hot.map(h=>[h.country,h])),[hot]);
@@ -2170,14 +2164,14 @@ const onGlobeTap=c=>{if(!tapOK())return;const x=hitSig(c);if(x)return openBolt(x
 useEffect(()=>{if(boltSig)flyToSig(boltSig)},[bolt]); // e.g. a tap on the globe or the mobile deck
 // Mobile hotspot deck: swiping a card turns the globe to that country; tapping opens its markets
 // Card order stays put across price refreshes (a reshuffle under the thumb moved the globe on its
-// own); only the switch from sample to live data re-sorts it
+// own); only the first real markets re-sort it
 const deckOrder=useRef({src:null,ids:[]});
 const deck=useMemo(()=>{const top=hot.slice(0,12),by=new Map(top.map(h=>[h.country,h])),o=deckOrder.current;
-  const keep=o.src===dataSource?o.ids.filter(c=>by.has(c)):[];deckOrder.current={src:dataSource,ids:[...keep,...top.map(h=>h.country).filter(c=>!keep.includes(c))]};
-  return deckOrder.current.ids.map(c=>by.get(c))},[hot,dataSource]);
+  const src=dataSource==='loading'||dataSource==='down';const keep=o.src===src?o.ids.filter(c=>by.has(c)):[];deckOrder.current={src,ids:[...keep,...top.map(h=>h.country).filter(c=>!keep.includes(c))]};
+  return deckOrder.current.ids.map(c=>by.get(c))},[hot,dataSource==='loading'||dataSource==='down']);
 const deckRef=useRef(null),deckT=useRef(0),deckTouch=useRef(0);
 // scroll snapping re-snaps to the card it was on, which the live re-sort moves to the far end
-useEffect(()=>{if(deckRef.current)deckRef.current.scrollLeft=0;setFocus(null)},[dataSource,mobile,mjolnir]);
+useEffect(()=>{if(deckRef.current)deckRef.current.scrollLeft=0;setFocus(null)},[dataSource==='loading'||dataSource==='down',mobile,mjolnir]);
 // only a swipe moves the globe, not a scroll the browser makes when cards change
 const deckKeys=mjolnir&&signals.length?signals.map(x=>'sig:'+x.id):deck.map(h=>h.country);
 const onDeckScroll=()=>{if(Date.now()-deckTouch.current>3000)return;clearTimeout(deckT.current);deckT.current=setTimeout(()=>{const el=deckRef.current,c=el&&el.firstChild;if(!c)return;
@@ -2247,11 +2241,11 @@ return(
 <div className="logo"><span className="logo-icon">⚡</span><h1>Connec<b>THOR</b></h1><span className="tagline">The world, de-noised</span></div>
 <div className="stats">
 <HoverInfo noTouch style={{borderColor:nl.c+'88'}} card={<NehCard c={nl.c}/>}>
-<div className="stat neh-tap" role="button" tabIndex={0} onClick={()=>setNehShow(v=>!v)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setNehShow(v=>!v)}}} aria-expanded={nehShow}><div className="stat-val mono" style={{color:nl.c}}>{neh.score}</div><div className="stat-lbl">NEH Index{nehShow?' ▴':' ▾'}</div></div>
+<div className="stat neh-tap" role="button" tabIndex={0} onClick={()=>setNehShow(v=>!v)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setNehShow(v=>!v)}}} aria-expanded={nehShow}><div className="stat-val mono" style={{color:markets.length?nl.c:'var(--muted)'}}>{markets.length?neh.score:'–'}</div><div className="stat-lbl">NEH Index{nehShow?' ▴':' ▾'}</div></div>
 </HoverInfo>
-<div className="stat stat-markets"><div className="stat-val">{stats.total}</div><div className="stat-lbl">Markets</div></div>
+<div className="stat stat-markets"><div className="stat-val">{stats.total||'–'}</div><div className="stat-lbl">Markets</div></div>
 <div className="stat"><div className="stat-val" style={{display:'flex',alignItems:'center',gap:6,justifyContent:'center',color:wsStatus==='live'?'var(--green)':'var(--muted)'}}><span className="dot" style={{background:wsStatus==='live'?'var(--green)':'var(--faint)',animation:wsStatus==='live'?undefined:'none'}}></span>{wsStatus==='live'?'LIVE':wsStatus==='connecting'?'…':'OFF'}</div><div className="stat-lbl">Price stream</div></div>
-<div className="stat" title={`All-time volume on real-money markets: ${fmtVol(stats.volume)}`}><div className="stat-val">{fmtVol(stats.vol24||stats.volume)}</div><div className="stat-lbl">{stats.vol24?'24h Volume':'Volume'}</div></div>
+<div className="stat" title={`All-time volume on real-money markets: ${fmtVol(stats.volume)}`}><div className="stat-val">{stats.total?fmtVol(stats.vol24||stats.volume):'–'}</div><div className="stat-lbl">{stats.vol24?'24h Volume':'Volume'}</div></div>
 <Clock/>
 <input className="search" type="text" placeholder={mobile?'Search…':'Search markets...'} value={search} onChange={e=>setSearch(e.target.value)}/>
 </div>
@@ -2308,7 +2302,7 @@ return(
 </nav>}
 
 <Boundary name="Top bets" className="left"><aside className={`left ${betsOpen?'open':''}${topOpen?' dopen':''}`}>
-<div className="panel-hd" onClick={()=>setBetsOpen(o=>!o)} aria-expanded={betsOpen}><span className="panel-title">Top bets<span className="fold">▼</span></span><span className={`badge ${dataSource==='live'?'':'warn'}`}>{dataSource==='live'?'LIVE':'SAMPLE'}</span></div>
+<div className="panel-hd" onClick={()=>setBetsOpen(o=>!o)} aria-expanded={betsOpen}><span className="panel-title">Top bets<span className="fold">▼</span></span><span className={`badge ${dataSource==='live'?'':'warn'}`}>{{live:'LIVE',snapshot:fmtTime(lastUpd),loading:'LOADING',down:'OFFLINE'}[dataSource]}</span></div>
 <div className="scroll">
 <div className="chips">{[['all','All'],['polymarket','Polymarket'],['kalshi','Kalshi']].map(([k,l])=><button key={k} className={`chip-btn ${betSrc===k?'on':''}`} onClick={()=>setBetSrc(k)}>{l}</button>)}</div>
 <div className="dc-kicker bets-h">MOST TRADED · 24H</div>
@@ -2330,7 +2324,7 @@ return(
 
 <main className="globe" ref={globeWrap} onPointerDownCapture={onTouchPtr} onPointerUpCapture={onTouchPtr} onPointerCancelCapture={onTouchPtr}>
 {mobile&&stripTools.length>0&&<div className="mstrip">{stripTools.map(x=><button key={x.k} className="mstrip-c" style={{'--c':TOOL_C[x.k]}} onClick={x.op}><b><ToolBadge k={x.k} size={18}/>{x.n} · {x.st}</b><span className="mstrip-t">{x.top}</span><span className="mstrip-h">Tap to adjust ›</span></button>)}</div>}
-<div className={`badge-api ${dataSource==='live'?'':'sample'}`}><span className="dot" style={{width:6,height:6,background:dataSource==='live'?'var(--green)':'var(--yellow)'}}></span>{dataSource==='live'?'Live · '+Object.keys(venues).filter(k=>venues[k]).map(srcName).join(', '):'Sample markets'} · {fmtTime(lastUpd)}{wsStatus==='live'?' · streaming':''}</div>
+<div className={`badge-api ${dataSource==='live'?'':'sample'}`}><span className="dot" style={{width:6,height:6,background:dataSource==='live'?'var(--green)':'var(--yellow)'}}></span>{dataSource==='live'?'Live · '+Object.keys(venues).filter(k=>venues[k]).map(srcName).join(', ')+' · '+fmtTime(lastUpd):{snapshot:'Polymarket, '+fmtTime(lastUpd).toLowerCase()+' · loading live data',loading:'Loading live markets…',down:'Markets unavailable, trying again every 5 min'}[dataSource]}{wsStatus==='live'?' · streaming':''}</div>
 
 <div className={`neh${nehMini?' slim':''}${nehShow?' show':''}`} onClick={nehMini?()=>setNehOpen(true):undefined}>
 <div className="dc-kicker" onClick={e=>{if(!nehMini)nehClose(e)}}><span className="neh-full">NOTHING EVER HAPPENS INDEX</span><span className="neh-short">NEH</span><span className="info" title="Volume-weighted odds of escalation across real-money conflict markets (ceasefire/peace markets counted inverted). 0 = nothing ever happens, 100 = it's happening.">ⓘ</span></div>

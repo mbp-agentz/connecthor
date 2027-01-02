@@ -1,0 +1,42 @@
+# Markets snapshot: the busiest geopolitical Polymarket markets, twice an hour, so the page opens with real bets
+# while the live venues load. tools/markets.mjs writes markets.json, force-pushed as the only file on the orphan
+# branch markets-data. The page reads it from raw.githubusercontent.com, so visitors cost no Pages Function calls.
+name: Markets snapshot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '50 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: markets
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Store the busiest markets
+        run: node tools/markets.mjs "$RUNNER_TEMP/markets/markets.json"
+
+      - name: Publish to the markets-data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/markets"
+          git init -q -b markets-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add markets.json
+          git commit -q -m "Markets snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" markets-data
